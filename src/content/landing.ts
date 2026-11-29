@@ -24,12 +24,16 @@ export const HERO = {
   primary: 'Start free',
   secondary: 'See how she thinks',
   note: 'Free while Ada is in demo. No card.',
+  // Ada's note in the margin, pointing at the circled word.
+  margin: 'how do you know?',
 };
 
 export interface Exchange {
   id: string;
   chip: string;
   said: string;
+  /** The phrase in `said` that Ada marks. Must appear in it exactly. */
+  flag: string;
   reply: string;
   move: string;
 }
@@ -39,32 +43,34 @@ export const DEMO = {
   invite: 'Pick something a PM might say',
   you: 'You',
   ada: 'Ada',
-  moveLabel: 'The move',
   disclaimer: 'Scripted sample. Sign in for the real conversation.',
   exchanges: [
     {
       id: 'love',
       chip: '“Users will love it”',
       said: 'Our users will love an AI summary of their weekly reports.',
+      flag: 'will love',
       reply:
         '“Will love” is a prediction, and so far it is yours, not theirs. Before the summary exists, something else already happens with those reports every week. Who was the last person you watched read one, and what did they do right after?',
-      move: 'Past behavior over predictions',
+      move: 'past behavior over predictions',
     },
     {
       id: 'pay',
       chip: '“They said they’d pay”',
       said: 'I asked ten customers if they would pay for it. Eight said yes.',
+      flag: 'said yes',
       reply:
         'A yes to a hypothetical costs nothing to give, so it tells you they are polite, not that they will pay. The stronger signal is what they already spend on this. What are those eight paying today, in money or hours, to get around the problem?',
-      move: 'Commitment over compliments',
+      move: 'commitment over compliments',
     },
     {
       id: 'churn',
       chip: '“Onboarding is the problem”',
       said: 'Churn is high because our onboarding is too long.',
+      flag: 'because',
       reply:
         'That is one explanation, and it arrived fully formed. Long onboarding could be the cause, or a symptom of people not yet seeing why the effort is worth it. When your last three customers left, what did they say they were going back to?',
-      move: 'Five Whys',
+      move: 'the Five Whys: ask why again',
     },
   ] satisfies Exchange[],
 };
@@ -91,9 +97,11 @@ export interface Reframe {
 
 export const DIFFERENCE = {
   title: ['The question you ask', 'decides the answer you get.'],
+  // The one word in the heading Ada underlines.
+  mark: 'answer',
   lede: 'Most discovery goes wrong before the customer says a word. Ada catches the question that leads the witness and hands back one that finds something out.',
-  askedLabel: 'What you were going to ask',
-  betterLabel: 'What Ada hands back',
+  askedLabel: 'You were going to ask',
+  betterLabel: 'Ada hands back',
   action: 'Reframe it',
   again: 'Show the original',
   next: 'Next question',
@@ -308,6 +316,18 @@ export const TRACKS = {
 export const CAPABILITIES = {
   title: ['Everything Ada does', 'today.'],
   lede: 'Not a roadmap. Each of these is in the product now.',
+  exchange: {
+    caption: 'What you bring to Ada, and what you leave with',
+    bring: 'You bring',
+    leave: 'You leave with',
+    rows: [
+      ['A hunch about a feature', 'The assumptions under it, ranked by risk'],
+      ['A draft interview script', 'Questions that do not lead'],
+      ['A product brief', 'A risk map, market evidence and a test plan'],
+      ['A competitor you worry about', 'Their profile and the gaps they leave'],
+      ['A résumé and no PM title', 'A PRD you can defend in an interview'],
+    ],
+  },
   items: [
     {
       id: 'chat',
@@ -466,7 +486,7 @@ export const FAQ = {
 
 export const CLOSE = {
   title: ['Bring the idea you’re', 'most sure about.'],
-  lede: 'That is the one worth testing.',
+  lede: 'that is the one worth testing',
   primary: 'Start free',
   secondary: 'I already have an account',
 };

@@ -44,6 +44,7 @@ import Tracks from '@/components/landing/Tracks';
 import Faq from '@/components/landing/Faq';
 import Voices from '@/components/landing/Voices';
 import { useReveal, useSpy, useStill } from '@/components/landing/hooks';
+import { Ink } from '@/components/landing/Ink';
 import '@/components/landing/landing.css';
 
 const NAV_IDS = NAV_LINKS.map((link) => link.href.slice(1));
@@ -70,11 +71,10 @@ function HeroTitle() {
           return (
             <span key={`${run}-${n}`} className="lp-w" style={{ '--i': i } as CSSProperties}>
               {strong ? (
-                <em className="lp-true">
-                  {word}
-                  <svg viewBox="0 0 120 14" preserveAspectRatio="none" aria-hidden="true">
-                    <path d="M3 9 C 28 2, 52 13, 78 6 S 108 5, 117 8" pathLength="1" />
-                  </svg>
+                <em>
+                  <Ink mark="circle" delay={1}>
+                    {word}
+                  </Ink>
                 </em>
               ) : (
                 word
@@ -129,6 +129,9 @@ export default function Landing() {
         <div className="lp-wrap lp-hero-grid">
           <div className="lp-hero-copy">
             <HeroTitle />
+            <p className="lp-note lp-hero-margin">
+              <span aria-hidden="true">↖</span> {HERO.margin}
+            </p>
             <p className="lp-hero-lede">{HERO.lede}</p>
             <div className="lp-hero-cta">
               <StartLink className="lp-btn lp-btn-lg">
@@ -166,7 +169,7 @@ export default function Landing() {
         <section className="lp-sec" id="difference" aria-labelledby="lp-difference-title">
           <div className="lp-wrap lp-split">
             <div data-rv>
-              <Heading lines={DIFFERENCE.title} id="lp-difference-title" />
+              <Heading lines={DIFFERENCE.title} id="lp-difference-title" mark={DIFFERENCE.mark} />
               <p className="lp-lede">{DIFFERENCE.lede}</p>
               <ul className="lp-rules" aria-label={RULES.title}>
                 {RULES.items.map((rule) => (
@@ -227,6 +230,26 @@ export default function Landing() {
               <Heading lines={CAPABILITIES.title} id="lp-cap-title" />
               <p className="lp-lede">{CAPABILITIES.lede}</p>
             </div>
+            <table className="lp-bring" data-rv>
+              <caption className="sr-only">{CAPABILITIES.exchange.caption}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{CAPABILITIES.exchange.bring}</th>
+                  <th scope="col">{CAPABILITIES.exchange.leave}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {CAPABILITIES.exchange.rows.map(([bring, leave], n) => (
+                  <tr key={bring} style={{ '--n': n } as CSSProperties}>
+                    <td>{bring}</td>
+                    <td>
+                      <ArrowRight aria-hidden="true" />
+                      {leave}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
             <ul className="lp-caps">
               {CAPABILITIES.items.map((item, n) => {
                 const Icon = CAPABILITY_ICONS[item.id];
@@ -306,10 +329,9 @@ export default function Landing() {
         </section>
 
         <section className="lp-close" aria-labelledby="lp-close-title">
-          <div className="lp-hero-glow" aria-hidden="true" />
-          <div className="lp-wrap" data-rv>
+          <div className="lp-wrap lp-close-rule" data-rv>
             <Heading lines={CLOSE.title} id="lp-close-title" />
-            <p className="lp-lede">{CLOSE.lede}</p>
+            <p className="lp-note">{CLOSE.lede}</p>
             <div className="lp-hero-cta">
               <StartLink className="lp-btn lp-btn-lg">
                 {CLOSE.primary}

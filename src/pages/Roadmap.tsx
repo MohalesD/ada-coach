@@ -205,8 +205,7 @@ export default function Roadmap() {
       </main>
 
       <section className="lp-close" aria-labelledby="rm-close-title">
-        <div className="lp-hero-glow" aria-hidden="true" />
-        <div className="lp-wrap">
+        <div className="lp-wrap lp-close-rule">
           <h2 className="lp-h2" id="rm-close-title">
             {COPY.closeTitle}
           </h2>
