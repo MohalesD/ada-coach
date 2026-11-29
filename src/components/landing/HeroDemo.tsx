@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react';
 import { DEMO } from '@/content/landing';
 import { AdaMark } from './SiteChrome';
+import { Ink } from './Ink';
 
 const THINK_MS = 900;
 const TYPE_MS = 16;
@@ -77,7 +78,19 @@ export default function HeroDemo({ still }: { still: boolean }) {
       <div className="lp-demo-body">
         <div className="lp-msg lp-msg-you" key={`you-${exchange.id}`}>
           <span className="lp-msg-who">{DEMO.you}</span>
-          <p>{exchange.said}</p>
+          <p>
+            {/* Ada marks the phrase she is about to push on. */}
+            {exchange.said.split(exchange.flag).map((part, n) => (
+              <span key={n}>
+                {n > 0 && (
+                  <Ink mark="squiggle" delay={0.9}>
+                    {exchange.flag}
+                  </Ink>
+                )}
+                {part}
+              </span>
+            ))}
+          </p>
         </div>
 
         <div className="lp-msg lp-msg-ada" key={`ada-${exchange.id}`}>
@@ -102,8 +115,7 @@ export default function HeroDemo({ still }: { still: boolean }) {
             {exchange.reply}
           </p>
           <p className={`lp-move${phase === 'done' ? ' lp-on' : ''}`}>
-            <span>{DEMO.moveLabel}</span>
-            {exchange.move}
+            <span aria-hidden="true">↑</span> {exchange.move}
           </p>
         </div>
       </div>

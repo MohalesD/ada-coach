@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { CHROME, FOOTER } from '@/content/landing';
 import { useStuck } from './hooks';
+import { Ink } from './Ink';
 
 /** The "A" monogram from the favicon, drawn inline so it can sit on any background. */
 export function AdaMark({ className }: { className?: string }) {
@@ -81,15 +82,29 @@ export function SiteFooter() {
   );
 }
 
-/** A two-line section heading; the second line is the italic one. */
-export function Heading({ lines, id }: { lines: readonly string[]; id?: string }) {
+/** A plain section heading. `mark` names one word to underline by hand, where it counts. */
+export function Heading({
+  lines,
+  id,
+  mark,
+}: {
+  lines: readonly string[];
+  id?: string;
+  mark?: string;
+}) {
+  const text = lines.join(' ');
+  const at = mark ? text.indexOf(mark) : -1;
   return (
     <h2 className="lp-h2" id={id}>
-      {lines[0]}
-      {lines[1] && (
+      {at < 0 || !mark ? (
+        text
+      ) : (
         <>
-          {' '}
-          <em>{lines[1]}</em>
+          {text.slice(0, at)}
+          <Ink mark="underline" delay={0.5}>
+            {mark}
+          </Ink>
+          {text.slice(at + mark.length)}
         </>
       )}
     </h2>
