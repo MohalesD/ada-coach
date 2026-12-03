@@ -7,6 +7,170 @@ platform expansion are Run 2+).
 
 ---
 
+## 🚧 2026-12-03: Portfolio track rework (Phase 0 in progress)
+
+Positioning (Mo, 2026-12-03): Builder Journal is speed + breadth; Ada is
+deliberate + depth. But the portfolio track is **not** a discovery path: it is
+"I'm in a cohort / need a portfolio piece, help me pick an idea, then I build."
+A Discovery Sprint is **optional**, never required. Depth is offered, not
+forced (soft helper tips, skippable steps, everything saved to return to).
+
+### Phase 0: fix what's broken today (this PR)
+
+- [x] One conversation per **project** (`portfolio_projects.conversation_id`),
+      so switching ideas no longer carries the old idea's thread and history
+- [x] Choosing an idea opens on a clean, deterministic opener that confirms
+      the pick (idea + artifact type), lists the sections, and asks the first
+      question. No stale "pick one" message, no model call, no credit
+- [x] Fixed outline per artifact type stored on the project, so the draft
+      panel shows "2 of 6 sections" and what comes next
+- [x] Credits: idea generation, each coaching turn, and the effort plan cost
+      one credit each (402 when out). Resume read and the `/start` router stay
+      free. Balance visible on portfolio pages
+- [x] Navigation: workspace and `/portfolio` get the app header (home,
+      credits, settings, sign out); workspace widened
+- [x] Sidebar: a project's thread opens the workspace, not generic chat;
+      empty profile shells are hidden
+- [x] One name ("Portfolio track"), header tooltip fixed, `/start` answers
+      carried into the grounding card, step indicator on `/portfolio`
+- [ ] At merge: Redeploy all `portfolio-*` functions (picks up the Anthropic
+      timeout/retry fix the 2026-09-15 audit said they lacked)
+
+Migration `20261203050856_portfolio_project_conversation` applied to
+production 2026-12-03 (additive nullable column; ledger version matches the
+file). The functions are **not** deployed yet: the new `portfolio-projects`
+and `portfolio-coach` write to per-project threads that only the new
+frontend reads, so they deploy together with the merge.
+
+### Phase 1: optional bridge from a Discovery Sprint
+
+- [ ] End of a completed sprint: a well-designed "Turn this into a portfolio
+      item" call to action that opens the portfolio track pre-seeded
+- [ ] `portfolio_projects.session_id` nullable FK → sessions, SET NULL; when
+      set, the package draws on the sprint (problem checks, assumptions,
+      evidence, case against). When not set, everything still works
+
+### Phase 2: the build package (templates wait for Mo's examples)
+
+- [ ] Ada explains PRD-based vs spec-based development for vibe coding and
+      agentic engineering; the PM picks PRD, spec sheet, or both
+- [ ] Deliverables: core idea, spec and/or PRD, prompt library, repo
+      directory structure, CLAUDE.md starter. Ask the stack first
+- [ ] One generator per deliverable; `portfolio_deliverables` table; export
+      as a .zip laid out as a repo starter
+- [ ] Mermaid diagrams for prototype planning
+- [ ] Examples needed from Mo: PRD, prompt library, directory structure,
+      CLAUDE.md
+
+### Backlog (from Mo's build-log notes, Sep 11-12, and 2026-12-03)
+
+- Helper tips: unsolicited, dismissible nudges ("ask one to three people in
+  your network if they feel the pain"). Not tooltips
+- Side panel: a parallel helper beside the main chat ("want 3-5 quick
+  questions to ask someone in your network?") that builds on the side and is
+  saved to come back to
+- Fourth portfolio option: "Discover customers first" (interview guide)
+- Idea management: archive, regenerate more, shortlist/finalist folders
+- Persistent chat-history rail across all surfaces; optional focus mode
+- Onboarding credit incentives (first build or full sprint free), communicated
+- Bridge arrival: hand-wave animation on Ada's first message + warmer copy
+  ("I'm glad you found me", "Let's work together")
+- Personality/soul pass across Ada (a recurring complaint)
+- `discovery-turn` coaching turns do not spend credits either (only kickoff
+  does). Same cost risk as portfolio; decide separately
+
+### Noticed, not touching
+
+- CLAUDE.md says the `documents` storage bucket is owner-only; migration
+  `20260705003548_storage_session_uploads` opened it to every user's own
+  folder. The doc is stale.
+
+---
+
+## 📝 2026-12-03: Plan: problem evidence bar + case against (awaiting Mo's go)
+
+Source: the "Starting a company with Claude" Short (Idea stage checklist and
+"ask Claude to argue against it"), via Mo's Gemini breakdown. Only the two
+pieces that are customer discovery are adopted; Launch/Scale stages are out of
+scope (founder ops, not PM discovery). MVP scoping is parked for the portfolio
+rework. Both features live **inside the existing loop** (an action, a coverage
+flag, a card), not as new agents: the evaluator already is the planner.
+
+### A. Problem evidence bar (frame phase): no migration
+
+The four checks: **who has it, how often, how badly, what they do about it
+now.** Each is `unknown | claimed | evidenced`. "Claimed" = the PM asserted
+it; "evidenced" = a specific customer, occurrence, cost, or observed
+workaround was named. That gap is the pressure-test, and it's what Ada lacks
+today: no visible rule for when a problem counts as defined.
+
+- [ ] `_shared/loop.ts`: add `problem?: Record<ProblemCheck, { status, note }>`
+      to `Coverage` (lives in the existing `sessions.coverage` jsonb, so no
+      schema change) + pure `mergeProblemChecks()` and `problemSummary()`
+- [ ] `_shared/problem-checks.ts` (new, one job): Haiku reads the prior
+      checks + recent transcript, returns updated checks; strict validation,
+      malformed output keeps the prior state (non-fatal, never blocks a turn)
+- [ ] `discovery-turn`: run it only while `current_phase === 'frame'` (bounds
+      cost to one extra Haiku call per framing turn); record in `model_usage`
+      as call type `problem_checks`; add to `_shared/models.ts` routing
+      (default `claude-haiku-4-5`)
+- [ ] `buildStateDigest`: add a "Problem checks" line. Evaluator rule: open
+      checks are a reason to keep framing (ask_next / dig_deeper), **a signal,
+      not a gate**, the loop stays non-linear
+- [ ] `coach.ts`: frame `PHASE_FOCUS` names the four checks; inject which are
+      still open so the one question targets an open one
+- [ ] Frontend: `CoveragePath` shows four small chips under Frame
+      (unknown / claimed / evidenced), with the note on tap
+- [ ] `report`: include the checks in the snapshot; `ReportView` +
+      `report-pdf` render them at the top of problem framing
+- [ ] Tests (Vitest): merge/validation of problem checks, digest line
+
+### B. The case against (decision point before concluding): one migration
+
+Distinct from blind spots: blind spots are Socratic questions about what was
+missed, mid-sprint. The case against is the strongest argument **not to build
+this**, made once, right before the PM concludes. Ada still doesn't decide.
+
+- [ ] New action `make_case_against` in `ActionType` / `ACTION_CATALOG`;
+      direction-changing, so it's a PM-gated proposal card like the others
+- [ ] `Coverage.case_against?: 'made' | 'declined'`; `computeReadiness` gets
+      a declinable blocker, mirroring interviews and success metric (Ada only
+      recommends concluding once it's made or declined)
+- [ ] Migration `case_against_points`: mirror `blind_spots` exactly (user_id
+      + session_id cascade, assumption_id set null, `evidence_backed` +
+      `source_urls` CHECK, own-rows SELECT RLS, service-role writes). Applied
+      per the DEU-96 workflow (apply_migration → list_migrations → rename
+      local file to the ledger version, same commit)
+- [ ] Edge Function `case-against` (one job): inputs = assumptions with
+      status, stored evidence, blind spots, problem checks, interview guide.
+      Output 3–5 points, each tied to an assumption and its evidence state,
+      each with "what would change this", plus one line: the single
+      assumption that, if wrong, sinks the idea. Citations limited to URLs
+      already stored (reuse the blind-spots URL allowlist pattern). Malformed
+      output → 502 retryable, nothing inserted. Model `claude-sonnet-4-6`,
+      call type `case_against`
+- [ ] `discovery-turn` dispatch case + evaluator guidance: recommend it once
+      the other readiness blockers are cleared
+- [ ] Frontend: `ProposalCard` handles the action; points render in the
+      thread; `report` / `ReportView` / `report-pdf` / share view get a
+      "The case against" section
+- [ ] Tests: readiness with the new blocker, output validator
+
+### Open decisions for Mo
+
+1. Problem checks as a separate Haiku call (recommended: one job per module,
+   cost bounded to the frame phase) vs folded into the evaluator call
+   (cheaper, but the evaluator then does two jobs).
+2. Case against as a declinable readiness blocker (recommended, matches the
+   existing pattern) vs purely optional.
+
+### Noticed, not touching
+
+- `SprintProgress.tsx` (the Run 2 linear 7-step bar) looks unused since
+  `Sprint.tsx` renders `CoveragePath`. Verify and remove separately.
+
+---
+
 ## 🚧 2026-11-16 — Public landing page + public roadmap
 
 Ada had no front door: a signed-out visitor saw only `/login`. This adds a

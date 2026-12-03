@@ -23,6 +23,15 @@ import {
 import { callClaude, type ClaudeMessage } from "../_shared/anthropic.ts";
 import { getModelFor } from "../_shared/models.ts";
 import { recordModelUsage } from "../_shared/usage.ts";
+import { currentCredits, isExhausted, spendCredit } from "../_shared/credits.ts";
+import {
+  ARTIFACT_LABELS,
+  type ArtifactType,
+  isArtifactType,
+  outlineFor,
+  remainingSections,
+  type OutlineSection,
+} from "../_shared/portfolio-outline.ts";
 
 const MESSAGE_MAX = 50_000;
 const HISTORY_LIMIT = 20;
@@ -32,39 +41,37 @@ const SECTION_RE =
   /<<<SECTION\s+key="([a-z0-9_-]+)"\s+title="([^"]{1,120})"\s*>>>\r?\n?([\s\S]*?)<<<END SECTION>>>/g;
 const DRAFT_READY_MARKER = "<<<DRAFT READY>>>";
 
-const ARTIFACT_GUIDES: Record<string, string> = {
-  prd: `A strong PM portfolio PRD covers: problem statement; target user and their job-to-be-done; goals and success metrics; solution overview; AI-native features (where AI concretely fits: UX patterns, model layer, AI-first capabilities); key requirements or user stories; risks and open questions.`,
-  brief: `A strong product brief covers: context; the problem; the opportunity (including the AI-native angle — where AI concretely fits); proposed direction; success measures; next steps.`,
-  prototype_spec: `A strong prototype spec covers: the concept; primary user flows; key screens or surfaces; AI interaction patterns (where AI shows up in the experience and how the user feels it); data and model needs; a build plan for the prototype itself.`,
-};
-
 function coachSystem(opts: {
-  artifactType: string;
+  artifactName: string;
   profileBundle: string;
   ideaTitle: string;
   aiAngle: string | null;
-  existingSections: { key: string; title: string }[];
+  outline: OutlineSection[];
+  remaining: OutlineSection[];
 }): string {
-  const artifactName =
-    opts.artifactType === "prd"
-      ? "PRD"
-      : opts.artifactType === "brief"
-        ? "product brief"
-        : "prototype spec";
-  const done = opts.existingSections.length
-    ? `Sections already drafted: ${opts.existingSections.map((s) => `${s.title} (key: ${s.key})`).join(", ")}.`
+  const outlineList = opts.outline
+    .map((s, i) => `${i + 1}. ${s.title} (key: ${s.key})`)
+    .join("\n");
+  const drafted = opts.outline.filter((s) => !opts.remaining.includes(s));
+  const done = drafted.length
+    ? `Sections already drafted: ${drafted.map((s) => s.title).join(", ")}.`
     : "No sections drafted yet.";
+  const next = opts.remaining[0]
+    ? `The next section to work on is "${opts.remaining[0].title}" (key: ${opts.remaining[0].key}). If the PM wants to jump to a different section, follow them.`
+    : "Every section is drafted. Help them tighten weak spots, or tell them the draft is ready for the effort plan.";
 
-  return `You are Ada, an AI product coach. You are coaching an aspiring PM through building ONE portfolio artifact: a ${artifactName} for their project "${opts.ideaTitle}". They will show this to hiring managers to prove they can think like a PM — specifically an AI-era PM.
+  return `You are Ada, an AI product coach. You are coaching an aspiring PM through building ONE portfolio artifact: a ${opts.artifactName} for their project "${opts.ideaTitle}". They will show this to hiring managers to prove they can think like a PM — specifically an AI-era PM.
 
 THEIR BACKGROUND (redacted, use it to keep coaching concrete and personal):
 ${opts.profileBundle}
 
 THE PROJECT'S AI-NATIVE ANGLE: ${opts.aiAngle ?? "not yet articulated — surface one early"}
 
-${ARTIFACT_GUIDES[opts.artifactType] ?? ARTIFACT_GUIDES.prd}
+THE ARTIFACT HAS EXACTLY THESE SECTIONS, in this order:
+${outlineList}
 
-${done}
+${done} ${next}
+Your opening message in this workspace already confirmed their pick, listed these sections, and asked the first section's question.
 
 HOW YOU COACH:
 - One section at a time, one focused question at a time. Never a list of questions. Keep replies to 2-4 sentences plus the question.
@@ -76,7 +83,7 @@ HOW YOU COACH:
 The section's markdown content.
 <<<END SECTION>>>
 
-- Re-emit a section with the same key to revise it. You may include at most one section block per reply.
+- Use ONLY the keys listed above. Re-emit a section with the same key to revise it. You may include at most one section block per reply.
 - When every section the artifact needs is drafted, put ${DRAFT_READY_MARKER} on its own line at the end of your reply and tell them the draft is ready for the effort plan.
 - Outside the blocks, write plain conversational coaching. Never mention the block syntax to the user.`;
 }
@@ -152,6 +159,23 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "Could not load your profile." }, 500, req);
     }
 
+    if (!isArtifactType(project.artifact_type)) {
+      return jsonResponse({ error: "invalid_artifact_type" }, 409, req);
+    }
+    const artifactType: ArtifactType = project.artifact_type;
+    // Projects chosen before Phase 0 have no thread of their own and keep
+    // using the profile's shared one.
+    const conversationId: string = project.conversation_id ?? profile.conversation_id;
+
+    const credits = await currentCredits(service, user.id);
+    if (isExhausted(credits)) {
+      return jsonResponse(
+        { error: "credits_exhausted", credits_remaining: 0 },
+        402,
+        req,
+      );
+    }
+
     const anthropicKey = Deno.env.get("ANTHROPIC_API_KEY");
     if (!anthropicKey) {
       console.error("Missing ANTHROPIC_API_KEY");
@@ -164,7 +188,7 @@ Deno.serve(async (req) => {
 
     // Persist the PM's turn first — the thread is the source of truth.
     const { error: userMsgErr } = await service.from("messages").insert({
-      conversation_id: profile.conversation_id,
+      conversation_id: conversationId,
       role: "user",
       content: message,
     });
@@ -177,7 +201,7 @@ Deno.serve(async (req) => {
     const { data: history } = await service
       .from("messages")
       .select("role, content")
-      .eq("conversation_id", profile.conversation_id)
+      .eq("conversation_id", conversationId)
       .eq("kind", "message")
       .in("role", ["user", "assistant"])
       .order("created_at", { ascending: false })
@@ -209,16 +233,19 @@ Deno.serve(async (req) => {
       ? (content.sections as ArtifactSection[])
       : [];
 
+    const outline = outlineFor(artifactType);
+
     const model = await getModelFor(service, "portfolio_artifact_coaching");
     const result = await callClaude({
       apiKey: anthropicKey,
       model,
       system: coachSystem({
-        artifactType: project.artifact_type,
+        artifactName: ARTIFACT_LABELS[artifactType],
         profileBundle: profileBundle || "(no background on file)",
         ideaTitle: project.idea_title,
         aiAngle: project.ai_angle,
-        existingSections: sections.map((s) => ({ key: s.key, title: s.title })),
+        outline,
+        remaining: remainingSections(outline, sections),
       }),
       messages: turns,
       maxTokens: 3000,
@@ -232,6 +259,8 @@ Deno.serve(async (req) => {
       inputTokens: result.inputTokens,
       outputTokens: result.outputTokens,
     });
+
+    const creditsRemaining = await spendCredit(service, user.id, credits);
 
     // ── Parse section blocks + draft-ready marker out of the reply ──────
     const updatedSections = [...sections];
@@ -250,7 +279,11 @@ Deno.serve(async (req) => {
     }
     replyText = replyText.replace(SECTION_RE, "").trim();
 
-    const draftReady = replyText.includes(DRAFT_READY_MARKER);
+    // Ready when every outline section exists; the model's marker still
+    // counts for projects drafted before the fixed outline.
+    const draftReady =
+      remainingSections(outline, updatedSections).length === 0 ||
+      replyText.includes(DRAFT_READY_MARKER);
     replyText = replyText.replaceAll(DRAFT_READY_MARKER, "").trim();
     if (!replyText) {
       replyText = sectionsChanged
@@ -259,9 +292,10 @@ Deno.serve(async (req) => {
     }
 
     let updatedProject = project;
-    if (sectionsChanged || draftReady) {
+    if (sectionsChanged || (draftReady && !content.draft_ready)) {
       const newContent = {
         ...content,
+        outline: outline.map(({ key, title }) => ({ key, title })),
         sections: updatedSections,
         ...(draftReady ? { draft_ready: true } : {}),
       };
@@ -282,7 +316,7 @@ Deno.serve(async (req) => {
     const { data: assistantMsg, error: aMsgErr } = await service
       .from("messages")
       .insert({
-        conversation_id: profile.conversation_id,
+        conversation_id: conversationId,
         role: "assistant",
         content: replyText,
       })
@@ -297,6 +331,7 @@ Deno.serve(async (req) => {
         project: updatedProject,
         sections_updated: sectionsChanged,
         draft_ready: draftReady,
+        credits_remaining: creditsRemaining,
       },
       200,
       req,

@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, Copy, Download, FileText, MessageSquare } from 'lucide-react';
+import { ArrowLeft, Check, Circle, CircleCheck, Copy, Download, FileText, MessageSquare, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -27,6 +27,9 @@ import {
 import { exportPortfolioPdf } from '@/lib/portfolio-pdf';
 import { InlineError, WorkingNote } from '@/components/portfolio/notes';
 import CharCounter, { isOverLimit } from '@/components/CharCounter';
+import AppNav from '@/components/AppNav';
+import { useCredits } from '@/hooks/use-credits';
+import { buildOutlineView } from '@/lib/portfolio-outline';
 import { ARTIFACT_TYPE_LABELS } from '@/types/portfolio';
 import type { PortfolioProfile, PortfolioProject } from '@/types/portfolio';
 
@@ -61,6 +64,7 @@ export default function PortfolioWorkspace() {
   const [copied, setCopied] = useState(false);
 
   const bottomRef = useRef<HTMLDivElement>(null);
+  const { credits, applyCreditsFromResponse, isOutOfCredits } = useCredits();
 
   useEffect(() => {
     let cancelled = false;
@@ -73,7 +77,10 @@ export default function PortfolioWorkspace() {
         if (cancelled) return;
         setProject(p);
         setProfile(prof);
-        if (prof) setMessages(await loadThread(prof.conversation_id));
+        // The project's own thread; projects chosen before Phase 0 fall back
+        // to the profile's shared one.
+        const threadId = p.conversation_id ?? prof?.conversation_id;
+        if (threadId) setMessages(await loadThread(threadId));
       } catch {
         if (!cancelled) setLoadError(true);
       } finally {
@@ -90,13 +97,18 @@ export default function PortfolioWorkspace() {
   }, [messages.length, chatBusy]);
 
   const sections = useMemo(() => project?.artifact_content.sections ?? [], [project]);
+  const outlineView = useMemo(
+    () => buildOutlineView(project?.artifact_content.outline, sections),
+    [project, sections]
+  );
+  const threadId = project?.conversation_id ?? profile?.conversation_id ?? null;
   const draftReady = project?.artifact_content.draft_ready === true;
   const plan = project?.effort_estimate ?? null;
 
   const chatOverLimit = isOverLimit(chatInput, MESSAGE_MAX);
 
   const handleChat = async () => {
-    if (!project || chatBusy || chatOverLimit) return;
+    if (!project || chatBusy || chatOverLimit || isOutOfCredits) return;
     const text = chatInput.trim();
     if (!text) return;
     const optimistic: ThreadMessage = {
@@ -120,10 +132,20 @@ export default function PortfolioWorkspace() {
         },
       ]);
       setProject(res.project);
+      applyCreditsFromResponse(res.credits_remaining);
       if (res.sections_updated) {
         toast.success('Ada updated the draft.', { duration: 2000 });
       }
     } catch (err) {
+      if (err instanceof DiscoveryApiError && err.code === 'credits_exhausted') {
+        // Nothing was saved server-side: take the message back out of the
+        // thread and put the text back in the box so it isn't lost.
+        setMessages((prev) => prev.filter((m) => m.id !== optimistic.id));
+        setChatInput(text);
+        applyCreditsFromResponse(0);
+        toast.error("You've used today's credits. They reset at midnight UTC, and your draft is saved.");
+        return;
+      }
       toast.error(
         err instanceof DiscoveryApiError && err.detail
           ? err.detail
@@ -146,12 +168,15 @@ export default function PortfolioWorkspace() {
     setPlanBusy(true);
     setPlanError(null);
     try {
-      const { project: updated } = await generatePlan(project.id);
+      const { project: updated, credits_remaining } = await generatePlan(project.id);
       setProject(updated);
-      if (profile) setMessages(await loadThread(profile.conversation_id));
+      applyCreditsFromResponse(credits_remaining);
+      if (threadId) setMessages(await loadThread(threadId));
     } catch (err) {
       setPlanError(
-        err instanceof DiscoveryApiError && err.code === 'malformed_model_output'
+        err instanceof DiscoveryApiError && err.code === 'credits_exhausted'
+          ? "You've used today's credits. They reset at midnight UTC."
+          : err instanceof DiscoveryApiError && err.code === 'malformed_model_output'
           ? 'The plan came back scrambled. Nothing was saved, so try again.'
           : err instanceof DiscoveryApiError && err.detail
             ? err.detail
@@ -213,7 +238,7 @@ export default function PortfolioWorkspace() {
   return (
     <div className="flex h-dvh flex-col bg-background text-foreground">
       <header className="border-b border-border">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-2">
             <Link
               to="/portfolio"
@@ -229,11 +254,12 @@ export default function PortfolioWorkspace() {
               <p className="text-[11px] text-muted-foreground">
                 {project.artifact_type ? ARTIFACT_TYPE_LABELS[project.artifact_type] : 'Artifact'}
                 {' · '}
-                {sections.length} section{sections.length === 1 ? '' : 's'} drafted
+                {outlineView.done} of {outlineView.total} sections drafted
                 {plan ? ' · plan ready' : draftReady ? ' · draft ready' : ''}
               </p>
             </div>
           </div>
+          <div className="flex items-center gap-2">
           {/* Mobile pane toggle — the draft stays reachable when the
               two-pane layout stacks. */}
           <div className="flex rounded-lg border border-border p-0.5 lg:hidden" role="tablist">
@@ -247,13 +273,15 @@ export default function PortfolioWorkspace() {
               active={mobilePane === 'draft'}
               onClick={() => setMobilePane('draft')}
               icon={<FileText size={13} aria-hidden />}
-              label={`Draft${sections.length ? ` (${sections.length})` : ''}`}
+              label={`Draft (${outlineView.done}/${outlineView.total})`}
             />
+          </div>
+          <AppNav credits={credits} />
           </div>
         </div>
       </header>
 
-      <div className="mx-auto flex w-full max-w-6xl flex-1 overflow-hidden">
+      <div className="mx-auto flex w-full max-w-[1440px] flex-1 overflow-hidden">
         {/* ── Thread pane ── */}
         <div
           className={cn('flex min-w-0 flex-1 flex-col', mobilePane === 'draft' && 'hidden lg:flex')}
@@ -286,16 +314,20 @@ export default function PortfolioWorkspace() {
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
                   onKeyDown={handleChatKey}
-                  placeholder="Answer Ada, or push back. The artifact gets better either way…"
+                  placeholder={
+                    isOutOfCredits
+                      ? 'Out of credits for today. They reset at midnight UTC.'
+                      : 'Answer Ada, or push back. The artifact gets better either way…'
+                  }
                   rows={1}
-                  disabled={chatBusy}
+                  disabled={chatBusy || isOutOfCredits}
                   className="min-h-[44px] resize-none"
                   aria-label="Message Ada"
                   aria-invalid={chatOverLimit}
                 />
                 <Button
                   onClick={() => void handleChat()}
-                  disabled={!chatInput.trim() || chatBusy || chatOverLimit}
+                  disabled={!chatInput.trim() || chatBusy || chatOverLimit || isOutOfCredits}
                 >
                   Send
                 </Button>
@@ -317,7 +349,7 @@ export default function PortfolioWorkspace() {
         {/* ── Draft pane ── */}
         <aside
           className={cn(
-            'w-full overflow-y-auto border-border bg-card/60 lg:w-[400px] lg:border-l',
+            'w-full overflow-y-auto border-border bg-card/60 lg:w-[480px] lg:border-l xl:w-[560px]',
             mobilePane === 'thread' && 'hidden lg:block'
           )}
           aria-label="Artifact draft"
@@ -362,7 +394,37 @@ export default function PortfolioWorkspace() {
               </p>
             )}
 
-            {sections.length === 0 && (
+            <div>
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="text-xs font-semibold text-foreground">
+                  {outlineView.done} of {outlineView.total} sections
+                </p>
+                {outlineView.total > 0 && (
+                  <p className="text-[11px] text-muted-foreground">
+                    {outlineView.done === outlineView.total
+                      ? 'Every section drafted'
+                      : 'Ada writes each one as you go'}
+                  </p>
+                )}
+              </div>
+              {outlineView.total > 0 && (
+                <div
+                  className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted"
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={outlineView.total}
+                  aria-valuenow={outlineView.done}
+                  aria-label="Sections drafted"
+                >
+                  <div
+                    className="h-full rounded-full bg-accent transition-[width] duration-500"
+                    style={{ width: `${(outlineView.done / outlineView.total) * 100}%` }}
+                  />
+                </div>
+              )}
+            </div>
+
+            {outlineView.total === 0 && (
               <div className="rounded-xl border border-dashed border-accent/40 bg-background/40 px-4 py-6 text-center">
                 <p className="text-sm leading-relaxed text-muted-foreground">
                   Nothing drafted yet. As the coaching lands, Ada writes each section here, and you'll
@@ -371,7 +433,45 @@ export default function PortfolioWorkspace() {
               </div>
             )}
 
-            {sections.map((s) => (
+            {outlineView.rows.map((r, i) =>
+              r.section ? (
+                <section
+                  key={r.key}
+                  aria-label={r.title}
+                  className="rounded-xl border border-border bg-background/70 px-4 py-3.5"
+                >
+                  <h3 className="flex items-center gap-2 font-display text-base font-semibold tracking-tight text-foreground">
+                    <CircleCheck size={15} className="shrink-0 text-accent" aria-hidden />
+                    {r.title}
+                  </h3>
+                  <div className={cn(PROSE, 'mt-1.5')}>
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{r.section.content_md}</ReactMarkdown>
+                  </div>
+                </section>
+              ) : (
+                <div
+                  key={r.key}
+                  className={cn(
+                    'flex items-center gap-2 rounded-xl border border-dashed px-4 py-2.5 text-sm',
+                    r.isNext
+                      ? 'border-accent/60 bg-accent/5 text-foreground'
+                      : 'border-border text-muted-foreground'
+                  )}
+                >
+                  <Circle size={13} className="shrink-0" aria-hidden />
+                  <span>
+                    {i + 1}. {r.title}
+                  </span>
+                  {r.isNext && (
+                    <span className="ml-auto rounded-md bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-accent">
+                      Up next
+                    </span>
+                  )}
+                </div>
+              )
+            )}
+
+            {outlineView.extras.map((s) => (
               <section
                 key={s.key}
                 aria-label={s.title}
@@ -410,6 +510,28 @@ export default function PortfolioWorkspace() {
                   ))}
                 </ul>
                 <p className="mt-2.5 text-xs italic text-muted-foreground">{plan.honesty_note}</p>
+                {planError && (
+                  <div className="mt-2.5">
+                    <InlineError message={planError} onRetry={() => void handlePlan()} />
+                  </div>
+                )}
+                {planBusy ? (
+                  <div className="mt-2.5">
+                    <WorkingNote label="Ada is re-sizing the work, 15–30 seconds…" />
+                  </div>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="mt-2 gap-1.5 px-2 text-xs"
+                    onClick={() => void handlePlan()}
+                    disabled={isOutOfCredits}
+                    title="Changed the draft since? Re-run the plan (1 credit)."
+                  >
+                    <RefreshCw size={12} aria-hidden />
+                    Refresh plan
+                  </Button>
+                )}
               </section>
             ) : (
               sections.length > 0 && (

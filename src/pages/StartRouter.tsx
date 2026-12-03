@@ -208,10 +208,14 @@ export default function StartRouter() {
             <div className="grid gap-3 sm:grid-cols-2">
               <TrackCard
                 icon={<Sparkles size={18} strokeWidth={1.75} aria-hidden />}
-                title="Portfolio Coaching"
+                title="Portfolio track"
                 detail="Resume in, real project ideas out, then Ada coaches you through one artifact, end to end."
                 emphasized={result.recommended_track !== 'discovery'}
-                onClick={() => navigate('/portfolio')}
+                // Carry what they already told us, so the portfolio intake
+                // doesn't ask them to retype it.
+                onClick={() =>
+                  navigate('/portfolio', { state: { startDetail: detail.trim() || null } })
+                }
               />
               <TrackCard
                 icon={<Compass size={18} strokeWidth={1.75} aria-hidden />}

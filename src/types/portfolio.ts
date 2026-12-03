@@ -35,10 +35,20 @@ export interface ArtifactSection {
   content_md: string;
 }
 
+export interface OutlineItem {
+  key: string;
+  title: string;
+}
+
 export interface ArtifactContent {
   idea?: { description: string; why_you: string };
+  // Fixed section outline for the chosen artifact type (Phase 0). Absent on
+  // projects chosen before it existed; the UI then lists sections as drafted.
+  outline?: OutlineItem[];
   sections?: ArtifactSection[];
   draft_ready?: boolean;
+  // Drafts set aside when the artifact type changed, kept so nothing is lost.
+  archived_drafts?: { artifact_type: ArtifactType; sections: ArtifactSection[]; archived_at: string }[];
 }
 
 export interface EffortPlanTool {
@@ -66,6 +76,9 @@ export interface PortfolioProject {
   effort_estimate: EffortPlan | null;
   status: ProjectStatus;
   share_token: string | null;
+  // The project's own coaching thread (Phase 0). Null until chosen, and on
+  // projects chosen before Phase 0 (those use the profile's thread).
+  conversation_id: string | null;
   created_at: string;
   updated_at: string;
 }
