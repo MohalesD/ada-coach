@@ -7,6 +7,90 @@ platform expansion are Run 2+).
 
 ---
 
+## 📝 2026-12-03: Plan: problem evidence bar + case against (awaiting Mo's go)
+
+Source: the "Starting a company with Claude" Short (Idea stage checklist and
+"ask Claude to argue against it"), via Mo's Gemini breakdown. Only the two
+pieces that are customer discovery are adopted; Launch/Scale stages are out of
+scope (founder ops, not PM discovery). MVP scoping is parked for the portfolio
+rework. Both features live **inside the existing loop** (an action, a coverage
+flag, a card), not as new agents: the evaluator already is the planner.
+
+### A. Problem evidence bar (frame phase): no migration
+
+The four checks: **who has it, how often, how badly, what they do about it
+now.** Each is `unknown | claimed | evidenced`. "Claimed" = the PM asserted
+it; "evidenced" = a specific customer, occurrence, cost, or observed
+workaround was named. That gap is the pressure-test, and it's what Ada lacks
+today: no visible rule for when a problem counts as defined.
+
+- [ ] `_shared/loop.ts`: add `problem?: Record<ProblemCheck, { status, note }>`
+      to `Coverage` (lives in the existing `sessions.coverage` jsonb, so no
+      schema change) + pure `mergeProblemChecks()` and `problemSummary()`
+- [ ] `_shared/problem-checks.ts` (new, one job): Haiku reads the prior
+      checks + recent transcript, returns updated checks; strict validation,
+      malformed output keeps the prior state (non-fatal, never blocks a turn)
+- [ ] `discovery-turn`: run it only while `current_phase === 'frame'` (bounds
+      cost to one extra Haiku call per framing turn); record in `model_usage`
+      as call type `problem_checks`; add to `_shared/models.ts` routing
+      (default `claude-haiku-4-5`)
+- [ ] `buildStateDigest`: add a "Problem checks" line. Evaluator rule: open
+      checks are a reason to keep framing (ask_next / dig_deeper), **a signal,
+      not a gate**, the loop stays non-linear
+- [ ] `coach.ts`: frame `PHASE_FOCUS` names the four checks; inject which are
+      still open so the one question targets an open one
+- [ ] Frontend: `CoveragePath` shows four small chips under Frame
+      (unknown / claimed / evidenced), with the note on tap
+- [ ] `report`: include the checks in the snapshot; `ReportView` +
+      `report-pdf` render them at the top of problem framing
+- [ ] Tests (Vitest): merge/validation of problem checks, digest line
+
+### B. The case against (decision point before concluding): one migration
+
+Distinct from blind spots: blind spots are Socratic questions about what was
+missed, mid-sprint. The case against is the strongest argument **not to build
+this**, made once, right before the PM concludes. Ada still doesn't decide.
+
+- [ ] New action `make_case_against` in `ActionType` / `ACTION_CATALOG`;
+      direction-changing, so it's a PM-gated proposal card like the others
+- [ ] `Coverage.case_against?: 'made' | 'declined'`; `computeReadiness` gets
+      a declinable blocker, mirroring interviews and success metric (Ada only
+      recommends concluding once it's made or declined)
+- [ ] Migration `case_against_points`: mirror `blind_spots` exactly (user_id
+      + session_id cascade, assumption_id set null, `evidence_backed` +
+      `source_urls` CHECK, own-rows SELECT RLS, service-role writes). Applied
+      per the DEU-96 workflow (apply_migration → list_migrations → rename
+      local file to the ledger version, same commit)
+- [ ] Edge Function `case-against` (one job): inputs = assumptions with
+      status, stored evidence, blind spots, problem checks, interview guide.
+      Output 3–5 points, each tied to an assumption and its evidence state,
+      each with "what would change this", plus one line: the single
+      assumption that, if wrong, sinks the idea. Citations limited to URLs
+      already stored (reuse the blind-spots URL allowlist pattern). Malformed
+      output → 502 retryable, nothing inserted. Model `claude-sonnet-4-6`,
+      call type `case_against`
+- [ ] `discovery-turn` dispatch case + evaluator guidance: recommend it once
+      the other readiness blockers are cleared
+- [ ] Frontend: `ProposalCard` handles the action; points render in the
+      thread; `report` / `ReportView` / `report-pdf` / share view get a
+      "The case against" section
+- [ ] Tests: readiness with the new blocker, output validator
+
+### Open decisions for Mo
+
+1. Problem checks as a separate Haiku call (recommended: one job per module,
+   cost bounded to the frame phase) vs folded into the evaluator call
+   (cheaper, but the evaluator then does two jobs).
+2. Case against as a declinable readiness blocker (recommended, matches the
+   existing pattern) vs purely optional.
+
+### Noticed, not touching
+
+- `SprintProgress.tsx` (the Run 2 linear 7-step bar) looks unused since
+  `Sprint.tsx` renders `CoveragePath`. Verify and remove separately.
+
+---
+
 ## 🚧 2026-11-16 — Public landing page + public roadmap
 
 Ada had no front door: a signed-out visitor saw only `/login`. This adds a
