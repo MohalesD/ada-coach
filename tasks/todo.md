@@ -7,6 +7,81 @@ platform expansion are Run 2+).
 
 ---
 
+## 📝 2026-12-03: Plan: portfolio track becomes a build package (awaiting Mo's go + examples)
+
+Positioning (Mo, 2026-12-03): Builder Journal is speed + breadth (idea →
+prompt + light spec → any vibe-coding app). Ada is deliberate + depth, for
+real PMs building a portfolio. So the package is **earned and derived**: it
+is compiled from discovery work, not generated from a one-line idea. That is
+the moat and the filter for "just build it for me" users.
+
+Audit of today's flow (2026-12-03, read-only): resume → 3-5 ideas → pick one
+plus one artifact type (PRD / brief / prototype spec) → free-form coached
+sections → effort plan → PDF/share. Nothing reads the Discovery Sprint. No
+prompt library, directory structure, or CLAUDE.md generator exists.
+
+### Phase 0: fix what's confusing today (no new features)
+
+- [ ] One conversation per **project**, not per profile: switching ideas
+      currently carries the old idea's thread and model history into the new
+      one (`portfolio_profiles.conversation_id`, `portfolio-coach` history)
+- [ ] Stop inserting the "pick one" idea list into the thread the workspace
+      later opens on (`portfolio-ideas`), so the workspace starts clean
+- [ ] Keep portfolio threads out of the chat sidebar (they open through the
+      generic `chat` function today)
+- [ ] One name everywhere ("Portfolio track"), fix the header tooltip that
+      describes a different feature, carry `/start` answers into `/portfolio`
+- [ ] Step indicator on `/portfolio` instead of cards appearing and vanishing
+- [ ] Verify the deployed `portfolio-*` functions include the Anthropic
+      timeout/retry fix (2026-09-15 audit said they predated it)
+
+### Phase 1: link a portfolio project to a Discovery Sprint
+
+- [ ] `portfolio_projects.session_id` nullable FK → sessions, SET NULL
+      (migration, DEU-96 workflow)
+- [ ] After choosing an idea, the next step is "Run a Discovery Sprint on
+      this idea": creates the product + sprint, links it back
+- [ ] `_shared/sprint-digest.ts` (one job): compile a completed sprint into
+      the inputs the package needs, reusing what `report` already assembles
+      (problem checks, assumptions + status, evidence, blind spots, case
+      against, success metric, interview guide)
+
+### Phase 2: the build package (templates wait for Mo's examples)
+
+Deliverables, each a fixed-section markdown doc (no model-picked sections):
+1. Core idea (one page: problem, who, why now, evidence bar)
+2. Spec (Problem / Done when / Out of scope, per the video's spec card)
+3. PRD (scope and risks fed from validated vs killed assumptions and the
+   case against)
+4. Prompt library (first build prompts, in order)
+5. Repo directory structure
+6. CLAUDE.md starter (with rules for keeping files current)
+
+- [ ] Ask the stack first (4 and 5 and 6 are useless if generic)
+- [ ] One generator per deliverable (single responsibility), table
+      `portfolio_deliverables` (project_id cascade, kind, content_md,
+      version), regenerable individually
+- [ ] Export as a .zip of markdown files laid out as a repo starter, plus
+      the existing PDF/share for the human-readable parts
+- [ ] The current artifact-type picker goes away; the package replaces it
+
+### Open decisions for Mo
+
+1. Is a completed sprint **required** before the package unlocks
+   (recommended: it is the depth filter), or optional with a thinner
+   package?
+2. Phase 0 first as its own PR (recommended), or fold it into Phase 1?
+3. Examples needed before Phase 2 templates: your PRD, prompt library,
+   directory structure, CLAUDE.md.
+
+### Noticed, not touching
+
+- CLAUDE.md says the `documents` storage bucket is owner-only; migration
+  `20260705003548_storage_session_uploads` opened it to every user's own
+  folder. The doc is stale and misled the audit.
+
+---
+
 ## 📝 2026-12-03: Plan: problem evidence bar + case against (awaiting Mo's go)
 
 Source: the "Starting a company with Claude" Short (Idea stage checklist and
