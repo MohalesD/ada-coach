@@ -5,7 +5,7 @@
 // snapshot so the PDF always matches the shared report.
 
 import { jsPDF } from 'jspdf';
-import type { ReportSnapshot } from '@/types/discovery';
+import { PROBLEM_CHECK_LABELS, PROBLEM_CHECK_ORDER, type ReportSnapshot } from '@/types/discovery';
 
 const PAGE_W = 595.28; // A4 portrait, pt
 const PAGE_H = 841.89;
@@ -139,6 +139,21 @@ export async function exportReportPdf(
   if (snapshot.problem_framing) {
     w.heading('Where this started');
     w.body(snapshot.problem_framing, { style: 'italic' });
+  }
+
+  // Problem evidence bar
+  if (snapshot.problem_checks) {
+    w.heading('How well the problem is evidenced');
+    for (const k of PROBLEM_CHECK_ORDER) {
+      const c = snapshot.problem_checks[k];
+      const status = c?.status ?? 'unknown';
+      w.body(`${PROBLEM_CHECK_LABELS[k]}: ${status === 'unknown' ? 'not covered' : status}`, {
+        style: 'bold',
+        size: 9.5,
+      });
+      if (c?.note) w.body(`   ${c.note}`, { size: 9 });
+      w.gap(2);
+    }
   }
 
   // Risk map image
@@ -284,6 +299,25 @@ export async function exportReportPdf(
       }
       w.gap(4);
     });
+  }
+
+  // The case against
+  if (snapshot.case_against) {
+    w.heading('The case against');
+    w.body('The strongest argument not to build this. Not a verdict: the counter-argument to weigh.', {
+      color: MUTED,
+      size: 9,
+    });
+    w.gap(2);
+    snapshot.case_against.points.forEach((p, i) => {
+      w.body(`${i + 1}. ${p.argument}${p.evidence_backed ? ' [evidence-backed]' : ''}`, { style: 'bold' });
+      if (p.what_would_change) w.body(`   What would change this: ${p.what_would_change}`, { size: 9 });
+      for (const u of p.source_urls) w.body(`   ${u}`, { size: 8, color: MUTED });
+      w.gap(4);
+    });
+    if (snapshot.case_against.crux) {
+      w.body(`The crux: ${snapshot.case_against.crux.argument}`, { style: 'bold' });
+    }
   }
 
   // Interview guide

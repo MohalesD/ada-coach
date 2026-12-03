@@ -176,10 +176,25 @@ export type DiscoveryGoal =
 
 export type GoalStatus = 'untouched' | 'in_progress' | 'covered' | 'deferred';
 
+// Problem evidence bar (frame phase). Mirrors _shared/loop.ts.
+export type ProblemCheck = 'who' | 'frequency' | 'severity' | 'workaround';
+export type ProblemStatus = 'unknown' | 'claimed' | 'evidenced';
+export type ProblemChecks = Record<ProblemCheck, { status: ProblemStatus; note: string | null }>;
+
+export const PROBLEM_CHECK_ORDER: ProblemCheck[] = ['who', 'frequency', 'severity', 'workaround'];
+export const PROBLEM_CHECK_LABELS: Record<ProblemCheck, string> = {
+  who: 'Who has it',
+  frequency: 'How often',
+  severity: 'How badly',
+  workaround: 'What they do about it now',
+};
+
 export interface Coverage {
   goals?: Partial<Record<DiscoveryGoal, GoalStatus>>;
   success_metric?: 'defined' | 'declined';
   interviews?: 'prepared' | 'declined';
+  problem?: ProblemChecks;
+  case_against?: 'made' | 'declined';
 }
 
 export type ActionType =
@@ -192,6 +207,7 @@ export type ActionType =
   | 'define_success_metric'
   | 'prepare_interviews'
   | 'revisit_phase'
+  | 'make_case_against'
   | 'conclude';
 
 export type FrameworkSlot = 'prioritization' | 'success_metric' | 'interview';
@@ -344,6 +360,15 @@ export interface SnapshotBlindSpot {
   source_urls: string[];
 }
 
+export interface SnapshotCasePoint {
+  assumption_id: string | null;
+  kind: 'point' | 'crux';
+  argument: string;
+  what_would_change: string | null;
+  evidence_backed: boolean;
+  source_urls: string[];
+}
+
 export interface ReportSnapshot {
   version: number;
   generated_at: string;
@@ -358,6 +383,9 @@ export interface ReportSnapshot {
     completed_at: string | null;
   };
   problem_framing: string | null;
+  // Absent/null on snapshots that predate the evidence bar / case against.
+  problem_checks?: ProblemChecks | null;
+  case_against?: { points: SnapshotCasePoint[]; crux: SnapshotCasePoint | null } | null;
   assumptions: SnapshotAssumption[];
   evidence: SnapshotEvidence[];
   blind_spots: SnapshotBlindSpot[];

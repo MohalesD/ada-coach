@@ -32,7 +32,9 @@ export type CallType =
   // Agent-Loop Redesign — the discovery coaching loop.
   | "discovery_coach"
   | "discovery_evaluation"
-  | "success_metric_candidates";
+  | "success_metric_candidates"
+  | "problem_checks"
+  | "case_against";
 
 export const DEFAULT_MODEL_ROUTES: Record<CallType, string> = {
   // Coaching chat itself doesn't route through getModelFor (the model is
@@ -69,6 +71,8 @@ export const DEFAULT_MODEL_ROUTES: Record<CallType, string> = {
   discovery_coach: "claude-haiku-4-5",
   discovery_evaluation: "claude-haiku-4-5",
   success_metric_candidates: "claude-sonnet-4-6",
+  problem_checks: "claude-haiku-4-5",
+  case_against: "claude-sonnet-4-6",
 };
 
 // USD per million tokens. Source: Anthropic pricing via the claude-api
