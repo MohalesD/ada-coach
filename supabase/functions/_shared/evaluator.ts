@@ -36,6 +36,8 @@ ${ACTION_LIST}
 Rules:
 - Pick the action that most advances the PM's discovery given the current state — not the next one in sequence. It is often right to stay and "dig_deeper", to "revisit_phase" when new information undermines earlier work, or to "conclude" early when enough is settled.
 - "define_success_metric" is only appropriate once at least one assumption is validated (there must be real substance to ground a metric in). If that substance is missing, do NOT recommend it.
+- "make_case_against" is the last look before concluding: recommend it only when everything else that gates concluding is settled (prioritized assumptions tested or deferred, interviews and success metric decided) and the case against is still undecided. Never mid-sprint.
+- While framing, the problem evidence bar's open checks are a reason to stay ("ask_next"/"dig_deeper"), not a hard gate: move on when the conversation has yielded what it can.
 - Prefer "ask_next" or "dig_deeper" while a phase's conversation is still productive. Only recommend a direction-changing action when the current phase has yielded what it can.
 - On the very first turn, let the PM's stage seed your choice: a fresh idea usually starts by framing and surfacing assumptions; someone already stuck mid-discovery may need to gather evidence or revisit what they thought they knew.
 - For prioritization, interview, and success-metric actions, you may name a framework to suggest in "framework_suggestion" (e.g. "rice", "moscow", "mom_test", "north_star"); leave it null to let Ada offer the default.

@@ -87,7 +87,7 @@ frontend reads, so they deploy together with the merge.
 
 ---
 
-## 📝 2026-12-03: Plan: problem evidence bar + case against (awaiting Mo's go)
+## 🚧 2026-12-03: Problem evidence bar + case against (built, in review)
 
 Source: the "Starting a company with Claude" Short (Idea stage checklist and
 "ask Claude to argue against it"), via Mo's Gemini breakdown. Only the two
@@ -104,26 +104,26 @@ it; "evidenced" = a specific customer, occurrence, cost, or observed
 workaround was named. That gap is the pressure-test, and it's what Ada lacks
 today: no visible rule for when a problem counts as defined.
 
-- [ ] `_shared/loop.ts`: add `problem?: Record<ProblemCheck, { status, note }>`
+- [x] `_shared/loop.ts`: add `problem?: Record<ProblemCheck, { status, note }>`
       to `Coverage` (lives in the existing `sessions.coverage` jsonb, so no
       schema change) + pure `mergeProblemChecks()` and `problemSummary()`
-- [ ] `_shared/problem-checks.ts` (new, one job): Haiku reads the prior
+- [x] `_shared/problem-checks.ts` (new, one job): Haiku reads the prior
       checks + recent transcript, returns updated checks; strict validation,
       malformed output keeps the prior state (non-fatal, never blocks a turn)
-- [ ] `discovery-turn`: run it only while `current_phase === 'frame'` (bounds
+- [x] `discovery-turn`: run it only while `current_phase === 'frame'` (bounds
       cost to one extra Haiku call per framing turn); record in `model_usage`
       as call type `problem_checks`; add to `_shared/models.ts` routing
       (default `claude-haiku-4-5`)
-- [ ] `buildStateDigest`: add a "Problem checks" line. Evaluator rule: open
+- [x] `buildStateDigest`: add a "Problem checks" line. Evaluator rule: open
       checks are a reason to keep framing (ask_next / dig_deeper), **a signal,
       not a gate**, the loop stays non-linear
-- [ ] `coach.ts`: frame `PHASE_FOCUS` names the four checks; inject which are
+- [x] `coach.ts`: frame `PHASE_FOCUS` names the four checks; inject which are
       still open so the one question targets an open one
-- [ ] Frontend: `CoveragePath` shows four small chips under Frame
+- [x] Frontend: `CoveragePath` shows four small chips under Frame
       (unknown / claimed / evidenced), with the note on tap
-- [ ] `report`: include the checks in the snapshot; `ReportView` +
+- [x] `report`: include the checks in the snapshot; `ReportView` +
       `report-pdf` render them at the top of problem framing
-- [ ] Tests (Vitest): merge/validation of problem checks, digest line
+- [x] Tests (Vitest): merge/validation of problem checks, digest line
 
 ### B. The case against (decision point before concluding): one migration
 
@@ -131,17 +131,17 @@ Distinct from blind spots: blind spots are Socratic questions about what was
 missed, mid-sprint. The case against is the strongest argument **not to build
 this**, made once, right before the PM concludes. Ada still doesn't decide.
 
-- [ ] New action `make_case_against` in `ActionType` / `ACTION_CATALOG`;
+- [x] New action `make_case_against` in `ActionType` / `ACTION_CATALOG`;
       direction-changing, so it's a PM-gated proposal card like the others
-- [ ] `Coverage.case_against?: 'made' | 'declined'`; `computeReadiness` gets
+- [x] `Coverage.case_against?: 'made' | 'declined'`; `computeReadiness` gets
       a declinable blocker, mirroring interviews and success metric (Ada only
       recommends concluding once it's made or declined)
-- [ ] Migration `case_against_points`: mirror `blind_spots` exactly (user_id
+- [x] Migration `case_against_points`: mirror `blind_spots` exactly (user_id
       + session_id cascade, assumption_id set null, `evidence_backed` +
       `source_urls` CHECK, own-rows SELECT RLS, service-role writes). Applied
       per the DEU-96 workflow (apply_migration → list_migrations → rename
       local file to the ledger version, same commit)
-- [ ] Edge Function `case-against` (one job): inputs = assumptions with
+- [x] Edge Function `case-against` (one job): inputs = assumptions with
       status, stored evidence, blind spots, problem checks, interview guide.
       Output 3–5 points, each tied to an assumption and its evidence state,
       each with "what would change this", plus one line: the single
@@ -149,20 +149,27 @@ this**, made once, right before the PM concludes. Ada still doesn't decide.
       already stored (reuse the blind-spots URL allowlist pattern). Malformed
       output → 502 retryable, nothing inserted. Model `claude-sonnet-4-6`,
       call type `case_against`
-- [ ] `discovery-turn` dispatch case + evaluator guidance: recommend it once
+- [x] `discovery-turn` dispatch case + evaluator guidance: recommend it once
       the other readiness blockers are cleared
-- [ ] Frontend: `ProposalCard` handles the action; points render in the
+- [x] Frontend: `ProposalCard` handles the action; points render in the
       thread; `report` / `ReportView` / `report-pdf` / share view get a
       "The case against" section
-- [ ] Tests: readiness with the new blocker, output validator
+- [x] Tests: readiness with the new blocker, output validator
 
-### Open decisions for Mo
+Migration `20261203073211_case_against_points` applied to production
+2026-12-03 (new table only; ledger version matches the file). Functions
+(`discovery-turn`, `case-against` new, `report`) deploy at merge, together
+with the frontend: the new controller can raise a proposal card the old
+frontend doesn't know.
 
-1. Problem checks as a separate Haiku call (recommended: one job per module,
-   cost bounded to the frame phase) vs folded into the evaluator call
-   (cheaper, but the evaluator then does two jobs).
-2. Case against as a declinable readiness blocker (recommended, matches the
-   existing pattern) vs purely optional.
+### Decisions (Mo, 2026-12-03)
+
+1. Problem checks are their own Haiku call (`problem_checks` route), run only
+   while framing. Monotonic: a check never moves down.
+2. The case against is a declinable readiness blocker. If the evaluator wants
+   to conclude while it's the only blocker, the card offers it instead.
+3. Not yet: offering it at every phase transition (the video's "at every
+   stage"). Ship the single decision-point version first.
 
 ### Noticed, not touching
 

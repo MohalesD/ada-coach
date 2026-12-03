@@ -71,7 +71,7 @@ Deno.serve(async (req) => {
     const { data: session, error: sErr } = await userClient
       .from("sessions")
       .select(
-        "id, product_id, conversation_id, status, stage, stage_confidence, summary, created_at, completed_at",
+        "id, product_id, conversation_id, status, stage, stage_confidence, summary, coverage, created_at, completed_at",
       )
       .eq("id", sessionId)
       .maybeSingle();
@@ -92,6 +92,7 @@ Deno.serve(async (req) => {
       { data: intake },
       { data: marketBrief },
       { data: competitors },
+      { data: caseAgainst },
     ] = await Promise.all([
       service
         .from("products")
@@ -149,6 +150,11 @@ Deno.serve(async (req) => {
         )
         .eq("product_id", session.product_id)
         .eq("confirmed", true)
+        .order("created_at", { ascending: true }),
+      service
+        .from("case_against_points")
+        .select("assumption_id, kind, argument, what_would_change, evidence_backed, source_urls")
+        .eq("session_id", session.id)
         .order("created_at", { ascending: true }),
     ]);
 
@@ -208,9 +214,21 @@ Deno.serve(async (req) => {
         completed_at: session.completed_at,
       },
       problem_framing: (intake as { content: string } | null)?.content ?? null,
+      // Problem evidence bar (frame phase). null on sprints that predate it.
+      problem_checks:
+        ((session as { coverage?: { problem?: unknown } | null }).coverage?.problem) ?? null,
       assumptions,
       evidence: evidence ?? [],
       blind_spots: blindSpots ?? [],
+      // The case against: null when it was never made (declined, or a sprint
+      // that predates it), so older renderers degrade cleanly.
+      case_against:
+        caseAgainst && caseAgainst.length > 0
+          ? {
+              points: caseAgainst.filter((p) => p.kind === "point"),
+              crux: caseAgainst.find((p) => p.kind === "crux") ?? null,
+            }
+          : null,
       interview_guide: guide ?? null,
       // Run 5 intel sections — null when the product has no intel yet,
       // so version-1 renderers and intel-less products degrade cleanly.

@@ -486,6 +486,12 @@ verify_jwt = false
 import_map = "./functions/blind-spots/deno.json"
 entrypoint = "./functions/blind-spots/index.ts"
 
+[functions.case-against]
+enabled = true
+verify_jwt = false
+import_map = "./functions/case-against/deno.json"
+entrypoint = "./functions/case-against/index.ts"
+
 [functions.interview-guide]
 enabled = true
 verify_jwt = false

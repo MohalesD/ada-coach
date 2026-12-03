@@ -42,6 +42,7 @@ import FeedbackFab from '@/components/FeedbackFab';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import AssumptionCard from '@/components/discovery/AssumptionCard';
 import CoveragePath from '@/components/discovery/CoveragePath';
+import ProblemEvidenceBar from '@/components/discovery/ProblemEvidenceBar';
 import ProposalCard from '@/components/discovery/ProposalCard';
 import FrameworkLibrary from '@/components/discovery/FrameworkLibrary';
 import NotesDialog from '@/components/discovery/NotesDialog';
@@ -677,6 +678,12 @@ export default function Sprint() {
         )}
         <div className="mx-auto max-w-3xl px-4 pb-2.5 sm:px-6">
           <CoveragePath coverage={coverage} currentPhase={currentPhase} />
+          {/* While Ada frames the problem, show how well it's evidenced. */}
+          {currentPhase === 'frame' && (
+            <div className="mt-2 px-1">
+              <ProblemEvidenceBar checks={coverage.problem} />
+            </div>
+          )}
         </div>
       </header>
 

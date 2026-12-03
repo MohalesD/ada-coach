@@ -18,7 +18,7 @@ const COACH_MAX_TOKENS = 1000;
 // What Ada focuses the conversation on in each phase.
 const PHASE_FOCUS: Record<DiscoveryGoal, string> = {
   frame:
-    "Understand the idea, the customer, and the job they're trying to get done. Find out where the PM already is in their discovery and what prompted this sprint.",
+    "Understand the idea, the customer, and the job they're trying to get done. Find out where the PM already is in their discovery and what prompted this sprint. The problem isn't defined until the PM can say, with specifics they've observed: who has it, how often, how badly, and what those people do about it now. Push general claims toward a real customer, occurrence, or cost.",
   surface_assumptions:
     "Help the PM name the beliefs their idea depends on — surface the unspoken assumptions across desirability, viability, feasibility, and usability.",
   gather_evidence:
@@ -46,6 +46,9 @@ export interface CoachTurnOptions {
   assumptionDigest: string;
   // Conversation turns, oldest→newest, ending on the PM's latest message.
   history: ClaudeMessage[];
+  // Frame phase only: the problem evidence bar's current state, so the one
+  // question targets a check that's still open. Empty when not framing.
+  problemNote?: string;
 }
 
 function buildSystemPrompt(opts: CoachTurnOptions): string {
@@ -61,6 +64,7 @@ function buildSystemPrompt(opts: CoachTurnOptions): string {
   if (opts.assumptionDigest.trim()) {
     context.push(`Assumptions so far:\n${opts.assumptionDigest.trim()}`);
   }
+  if (opts.problemNote?.trim()) context.push(opts.problemNote.trim());
 
   if (context.length > 0) {
     parts.push(

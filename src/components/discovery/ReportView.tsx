@@ -8,7 +8,13 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import RiskMap, { CATEGORY_COLORS } from '@/components/discovery/RiskMap';
 import { cn } from '@/lib/utils';
-import type { AssumptionCategory, ReportSnapshot, SnapshotAssumption } from '@/types/discovery';
+import {
+  PROBLEM_CHECK_LABELS,
+  PROBLEM_CHECK_ORDER,
+  type AssumptionCategory,
+  type ReportSnapshot,
+  type SnapshotAssumption,
+} from '@/types/discovery';
 
 const CATEGORY_ORDER: AssumptionCategory[] = [
   'desirability',
@@ -151,6 +157,39 @@ export default function ReportView({
           <blockquote className="rounded-xl border-l-4 border-accent bg-secondary/50 px-4 py-3 text-sm leading-relaxed text-foreground/90">
             {snapshot.problem_framing}
           </blockquote>
+        </section>
+      )}
+
+      {/* Problem evidence bar */}
+      {snapshot.problem_checks && (
+        <section className="space-y-3">
+          <SectionTitle>How well the problem is evidenced</SectionTitle>
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {PROBLEM_CHECK_ORDER.map((k) => {
+              const c = snapshot.problem_checks?.[k];
+              const status = c?.status ?? 'unknown';
+              return (
+                <li key={k} className="rounded-xl border border-border bg-card px-4 py-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-foreground">
+                      {PROBLEM_CHECK_LABELS[k]}
+                    </span>
+                    <span
+                      className={cn(
+                        'rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider',
+                        status === 'evidenced' && 'bg-accent/15 text-accent',
+                        status === 'claimed' && 'bg-secondary text-foreground/80',
+                        status === 'unknown' && 'bg-muted text-muted-foreground'
+                      )}
+                    >
+                      {status === 'unknown' ? 'not covered' : status}
+                    </span>
+                  </div>
+                  {c?.note && <p className="mt-1.5 text-sm text-foreground/85">{c.note}</p>}
+                </li>
+              );
+            })}
+          </ul>
         </section>
       )}
 
@@ -450,6 +489,65 @@ export default function ReportView({
               </div>
             ))}
           </div>
+        </section>
+      )}
+
+      {/* The case against */}
+      {snapshot.case_against && (
+        <section className="space-y-3">
+          <SectionTitle>The case against</SectionTitle>
+          <p className="text-sm text-muted-foreground">
+            The strongest argument not to build this, made before the sprint closed. Not a verdict:
+            the counter-argument to weigh.
+          </p>
+          <div className="space-y-2.5">
+            {snapshot.case_against.points.map((p, i) => (
+              <div key={i} className="rounded-xl border border-border bg-card px-4 py-3">
+                <p className="text-sm font-semibold text-foreground">
+                  {i + 1}. {p.argument}
+                </p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                  {p.evidence_backed && (
+                    <span className="rounded-full bg-info/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-info">
+                      evidence-backed
+                    </span>
+                  )}
+                  {p.assumption_id && indexOf(p.assumption_id) > 0 && (
+                    <span className="text-[11px] text-muted-foreground">
+                      rests on assumption {indexOf(p.assumption_id)}
+                    </span>
+                  )}
+                </div>
+                {p.what_would_change && (
+                  <p className="mt-2 border-l-2 border-accent/60 pl-3 text-sm leading-relaxed text-foreground/85">
+                    <span className="font-semibold">What would change this:</span>{' '}
+                    {p.what_would_change}
+                  </p>
+                )}
+                {p.source_urls.length > 0 && (
+                  <ul className="mt-2 space-y-0.5">
+                    {p.source_urls.map((u) => (
+                      <li key={u}>
+                        <a
+                          href={u}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          className="break-all text-xs text-primary underline underline-offset-2"
+                        >
+                          {u}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ))}
+          </div>
+          {snapshot.case_against.crux && (
+            <p className="rounded-xl border-l-4 border-accent bg-secondary/50 px-4 py-3 text-sm leading-relaxed text-foreground/90">
+              <span className="font-semibold">The crux:</span> {snapshot.case_against.crux.argument}
+            </p>
+          )}
         </section>
       )}
 

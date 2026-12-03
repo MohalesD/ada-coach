@@ -59,6 +59,12 @@ const ACTION_COPY: Partial<
     confirm: 'Go back',
     busy: 'Rewinding…',
   },
+  make_case_against: {
+    title: 'The case against',
+    confirm: 'Make the case against',
+    busy: 'Ada is building the strongest argument against this, usually 15–30 seconds…',
+    decline: 'Skip it',
+  },
   conclude: {
     title: 'Ready to wrap up',
     confirm: 'Finish & compile the report',

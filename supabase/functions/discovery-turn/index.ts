@@ -42,8 +42,14 @@ import type { ClaudeMessage } from "../_shared/anthropic.ts";
 import { coachTurn } from "../_shared/coach.ts";
 import { evaluateNextAction } from "../_shared/evaluator.ts";
 import { generateSuccessMetricCandidates } from "../_shared/capabilities/success-metric.ts";
+import { assessProblemChecks } from "../_shared/problem-checks.ts";
 import {
+  caseAgainstIsDue,
   computeReadiness,
+  mergeProblemChecks,
+  openProblemChecks,
+  PROBLEM_CHECK_LABELS,
+  problemSummary,
   type Coverage,
   isDirectionChanging,
   mergeCoverage,
@@ -234,6 +240,17 @@ function frameworkDirectivesForPhase(
   return fw.coachDirective ? [fw.coachDirective] : [];
 }
 
+// Coach context for the frame phase: which problem checks are still open.
+function problemNoteFor(coverage: Coverage): string {
+  const open = openProblemChecks(coverage.problem);
+  if (open.length === 0) {
+    return "Problem evidence bar: all four checks are evidenced. The problem is well defined.";
+  }
+  return `Problem evidence bar: still open (not yet backed by something the PM observed): ${open
+    .map((k) => PROBLEM_CHECK_LABELS[k])
+    .join(", ")}. Aim your one question at one of these.`;
+}
+
 function buildStateDigest(
   session: SessionRow,
   coverage: Coverage,
@@ -249,7 +266,8 @@ function buildStateDigest(
     `Initial stage read: ${session.stage ?? "unknown"}`,
     `Current phase: ${session.current_phase ?? "not set"}`,
     `Goals covered: ${covered.length ? covered.join(", ") : "none"}`,
-    `Success metric: ${coverage.success_metric ?? "undecided"}; interviews: ${coverage.interviews ?? "undecided"}`,
+    `Success metric: ${coverage.success_metric ?? "undecided"}; interviews: ${coverage.interviews ?? "undecided"}; case against: ${coverage.case_against ?? "undecided"}`,
+    `Problem evidence bar (open checks are a reason to keep framing; a signal, not a gate): ${problemSummary(coverage.problem)}`,
     `Assumptions: ${assumptions.length} total, ${validated} validated, ${prioritized.length} prioritized (${openPrioritized} still untested).`,
     `Has a validated assumption (required before defining a success metric): ${validated > 0 ? "yes" : "no"}`,
   ];
@@ -450,6 +468,7 @@ async function handleTurn(
     frameworkDirectives: frameworkDirectivesForPhase(session, phase),
     assumptionDigest: formatAssumptionDigest(assumptions),
     history,
+    problemNote: phase === "frame" ? problemNoteFor(session.coverage ?? {}) : "",
   });
   const { data: assistantMsg } = await service
     .from("messages")
@@ -470,15 +489,51 @@ async function handleTurn(
     outputTokens: coach.outputTokens,
   });
 
+  // 2b. Framing only: re-grade the problem evidence bar. Non-fatal.
+  let coverage: Coverage = session.coverage ?? {};
+  let problemChanged = false;
+  if (phase === "frame") {
+    const fullHistory: ClaudeMessage[] = [
+      ...history,
+      { role: "assistant", content: coach.text },
+    ];
+    try {
+      const pcModel = await getModelFor(service, "problem_checks");
+      const assessed = await assessProblemChecks({
+        apiKey: anthropicKey,
+        model: pcModel,
+        prior: coverage.problem,
+        transcript: formatTranscript(fullHistory, TRANSCRIPT_LIMIT),
+      });
+      await recordModelUsage(service, {
+        userId,
+        sessionId: session.id,
+        callType: "problem_checks",
+        model: pcModel,
+        inputTokens: assessed.inputTokens,
+        outputTokens: assessed.outputTokens,
+      });
+      const merged = mergeProblemChecks(coverage.problem, assessed.checks);
+      problemChanged = JSON.stringify(merged) !== JSON.stringify(coverage.problem ?? null);
+      coverage = mergeCoverage(coverage, { problem: merged });
+    } catch (err) {
+      console.error("problem checks failed:", err);
+    }
+  }
+
   // 3. One proposal at a time: if one is already outstanding, don't raise
   //    another — just return the coach reply and the existing proposal.
   if (session.pending_action) {
+    const updated = problemChanged
+      ? await persistState(service, session.id, { coverage })
+      : null;
     return jsonResponse(
       {
         reply: coach.text,
         message_id: assistantMsg?.id ?? null,
         pending_action: session.pending_action,
-        session_updated_at: session.updated_at,
+        coverage,
+        session_updated_at: updated?.updated_at ?? session.updated_at,
       },
       200,
       req,
@@ -486,7 +541,6 @@ async function handleTurn(
   }
 
   // 4. Evaluate → gate.
-  const coverage: Coverage = session.coverage ?? {};
   const prioritized = await loadPrioritizedState(service, session.id, assumptions);
   let evaluation;
   try {
@@ -642,9 +696,27 @@ async function buildProposal(
     }
     case "revisit_phase":
       return { action, rationale, goal: ctx.phase };
+    case "make_case_against": {
+      // Offered once, and only when it's the last thing standing before
+      // concluding: the decision-point look, not a mid-sprint step.
+      const readiness = computeReadiness(ctx.coverage, ctx.prioritized);
+      if (!caseAgainstIsDue(readiness)) return null;
+      return { action, rationale };
+    }
     case "conclude": {
       const readiness = computeReadiness(ctx.coverage, ctx.prioritized);
-      if (!readiness.ready) return null; // Ada only recommends concluding when ready
+      if (!readiness.ready) {
+        // The evaluator wanted to wrap up but the case against is the only
+        // thing left: offer that instead of nothing.
+        if (caseAgainstIsDue(readiness)) {
+          return {
+            action: "make_case_against",
+            rationale:
+              "Before you wrap up: want to hear the strongest case against building this?",
+          };
+        }
+        return null; // Ada only recommends concluding when ready
+      }
       return { action, rationale };
     }
     default:
@@ -748,6 +820,7 @@ async function handleDispatch(
   if (decision === "dismiss") {
     if (action === "define_success_metric") coverage = mergeCoverage(coverage, { success_metric: "declined", goals: { define_success: "covered" } });
     if (action === "prepare_interviews") coverage = mergeCoverage(coverage, { interviews: "declined", goals: { prepare_to_learn: "covered" } });
+    if (action === "make_case_against") coverage = mergeCoverage(coverage, { case_against: "declined" });
     const updated = await persistState(service, session.id, { coverage, pending_action: null });
     return jsonResponse({ dismissed: true, coverage, session_updated_at: updated?.updated_at }, 200, req);
   }
@@ -823,6 +896,13 @@ async function handleDispatch(
         content: body,
       });
       coverage = mergeCoverage(coverage, { success_metric: "defined", goals: { define_success: "covered" } });
+      break;
+    }
+    case "make_case_against": {
+      const r = await invokeFunction(req, "case-against", "POST", { session_id: session.id });
+      if (!r.ok) return jsonResponse({ error: "capability_failed", detail: r.json }, r.status, req);
+      coverage = mergeCoverage(coverage, { case_against: "made" });
+      result.case_against = r.json;
       break;
     }
     case "revisit_phase": {
