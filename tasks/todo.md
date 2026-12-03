@@ -33,8 +33,13 @@ forced (soft helper tips, skippable steps, everything saved to return to).
       empty profile shells are hidden
 - [x] One name ("Portfolio track"), header tooltip fixed, `/start` answers
       carried into the grounding card, step indicator on `/portfolio`
-- [ ] At merge: Redeploy all `portfolio-*` functions (picks up the Anthropic
-      timeout/retry fix the 2026-09-15 audit said they lacked)
+- [x] At merge: Redeploy the changed `portfolio-*` functions. Verified
+      2026-12-03 via Supabase `list_edge_functions`: `portfolio-coach`,
+      `portfolio-ideas`, `portfolio-plan`, `portfolio-projects` are at
+      version 10, deployed after the PR 36 merge. So portfolio credits are
+      live in production. (`portfolio-profile`, `-sessions`, `-route`,
+      `-project-public` are still version 9; they did not change in PR 36,
+      so whether they carry the Anthropic timeout/retry fix is unchecked)
 
 Migration `20261203050856_portfolio_project_conversation` applied to
 production 2026-12-03 (additive nullable column; ledger version matches the
@@ -70,14 +75,107 @@ frontend reads, so they deploy together with the merge.
   questions to ask someone in your network?") that builds on the side and is
   saved to come back to
 - Fourth portfolio option: "Discover customers first" (interview guide)
-- Idea management: archive, regenerate more, shortlist/finalist folders
+- Idea management: archive, regenerate more, shortlist/finalist folders.
+  Merged in from the gap-filler thread (2026-12-03): drop the 409
+  `already_chosen` lock in `portfolio-ideas` so a user can step back to the
+  list after choosing; the "saved-ideas tray" is the same thing as the
+  shortlist. Proposed there, gated on a Wizard of Oz mockup test: a
+  gap-filler idea (closes the gap a hiring manager would see against the
+  target role, with a `gap_evidence` line, ideas capped at 4), target role
+  from one or two pasted job descriptions, a "Dig into this" short interview
+  per idea (confirms fit or offers two or three better matches; its credit
+  rule is decided with the Billing item), and later an optional redacted
+  LinkedIn input. Write-up: https://claude.ai/artifact/AQmUu4tcxdMcyFdjEKEzAc
+- Rename "Ada's read on me" to frame it as what Ada works from (data
+  ingestion), show the digest fields, and fail loudly when the digest does
+  not come together instead of storing the raw resume dump
+- Optional intake questions (constraints, domains to avoid, artifact
+  preference) for better-fit ideas
+- UX pass: progressive disclosure, graceful degradation, undo, clearer
+  visual hierarchy (after Mo re-walks the Phase 0 build)
+- Thumbs, `coaching_prompt_id` tags and a session summary on portfolio
+  turns, so `admin-insights` sees them (sprint-1.md A2, A3)
+- Client-side funnel events (sprint-1.md A5)
 - Persistent chat-history rail across all surfaces; optional focus mode
 - Onboarding credit incentives (first build or full sprint free), communicated
 - Bridge arrival: hand-wave animation on Ada's first message + warmer copy
   ("I'm glad you found me", "Let's work together")
 - Personality/soul pass across Ada (a recurring complaint)
-- `discovery-turn` coaching turns do not spend credits either (only kickoff
-  does). Same cost risk as portfolio; decide separately
+- ~~`discovery-turn` coaching turns do not spend credits either (only kickoff
+  does). Same cost risk as portfolio; decide separately~~ Decided
+  2026-12-03, see "Decisions" and "Billing" below
+
+### Decisions recorded 2026-12-03 (Mo, from the post-PR 37 message)
+
+Full entries in `docs/mega-sprint-2/memory.md` (D-012 to D-018).
+
+1. **Portfolio is its own path, not a discovery path.** It must never require
+   a Discovery Sprint. The sprint offers a way in (Phase 1), it is not a gate.
+2. **The way in from a sprint** is an optional, well-designed button at the
+   end of a completed sprint: "Turn this into a portfolio item". Aesthetics
+   are part of the requirement.
+3. **Depth is offered, never forced.** Soft helper tips (not tooltips) and a
+   side panel where Ada runs rapid discovery questions in parallel without
+   leaving the main chat. Every step is skippable and saved to come back to.
+4. **Portfolio outputs:** PRD, prototype spec, product brief, plus a spec
+   sheet as an alternative or companion to the PRD. Ada explains spec-based
+   versus PRD-based development (Phase 2).
+5. **Phase 0 first:** approved and shipped (PR 36, deployed).
+6. **Credits:** the first Discovery Sprint is free. After that, Ada's
+   messages cost credits: later sprints and all portfolio work.
+7. **Waiting on Mo:** examples for the build package (PRD, prompt library,
+   directory structure, CLAUDE.md). Phase 2 templates do not start without them.
+
+### Billing: first sprint free, then Ada's messages charge (Tier 1)
+
+Today (verified against code 2026-12-03): `chat` charges per reply; portfolio
+ideas, coaching turns and the effort plan charge one each (live since PR 36);
+`sessions` kickoff charges one; `discovery-turn` coaching turns charge
+nothing. Nothing knows whether a sprint is someone's first.
+
+- [ ] Plan first (credits ledger is Tier 1: red tests, fresh-session review)
+- [ ] Define "first sprint": first `sessions` row per user, counted by a
+      server-side check, not a client flag. Decide whether an abandoned
+      first sprint uses up the free one (recommendation: yes, or the free
+      sprint can be farmed by abandoning)
+- [ ] `discovery-turn`: gate + spend one credit per Ada reply when the
+      sprint is not the user's first; 402 `credits_exhausted` like `chat`
+- [ ] Kickoff and the one-shot steps (assumption map, blind spots, case
+      against, interview guide, report) inside the free sprint: free.
+      Outside it: decide per step (recommendation: one credit each, since
+      they are model calls)
+- [ ] Bridge arrivals: does a Builder Journal handoff count as the first
+      sprint? (recommendation: yes, it is a sprint)
+- [ ] Say it in the product: "Your first sprint is on us", the balance on
+      the sprint page, and what a message costs after that
+- [ ] Update `/roadmap` and the landing FAQ wording once it ships
+
+### Mo's Builder Journal log items (Sep 11 to 12), where each one stands
+
+| Item | Where it lives |
+|---|---|
+| Stale "pick one" opening message | Done, Phase 0 (clean opener per project) |
+| No confidence that Ada knows the pick | Done, Phase 0 (opener names idea + artifact type). Re-check in Mo's walkthrough |
+| Section progress unclear ("0 sections drafted") | Done, Phase 0 ("2 of 6", what comes next) |
+| Ada's coaching approach not stated | Partly: opener lists sections and asks the first question. Walkthrough to confirm it reads as an approach |
+| Diagrams and Mermaid export | Phase 2 |
+| Deliverable ready to send to Claude Code | Phase 2 (repo-starter .zip) |
+| Wider workspace | Done, Phase 0 |
+| Standard navigation: settings, profile | Done, Phase 0 (app header) |
+| Persistent chat-history rail | Backlog below (still open) |
+| Concentration / focus mode | Backlog below |
+| Portfolio not charging credits | Done for portfolio, Phase 0. Sprint turns: Billing above |
+| Credit counter missing on portfolio pages | Done, Phase 0 |
+| Onboarding credit incentives, communicated | Decided: first sprint free. Billing above |
+| Sidebar "Portfolio Coaching" opens generic chat | Done, Phase 0 |
+| "Ada's read on me" should read as data ingestion | Backlog below (not done; sprint-1.md A6) |
+| Profile digest falls back to raw resume text | Backlog below (sprint-1.md A6) |
+| Archive, shortlist, regenerate ideas | Backlog below (sprint-1.md B4) |
+| Thin intake form, optional depth questions | Backlog below (sprint-1.md B4) |
+| Fourth option "Discover customers first" | Backlog, deferred (sprint-1.md Q5) |
+| Progressive disclosure, undo, visual hierarchy | Backlog below (UX pass after the walkthrough) |
+| Warm bridge greeting with a hand-wave animation | Backlog below, own thread proposed |
+| Ada's personality ("no soul" complaint) | Backlog below, own thread proposed |
 
 ### Noticed, not touching
 

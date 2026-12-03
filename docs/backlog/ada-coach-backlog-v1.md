@@ -208,6 +208,50 @@ the authoring session); create it when reordering the backlog.
 
 ---
 
+## Portfolio track, billing and personality (added 2026-12-03)
+
+Decisions behind these are D-012 to D-018 in `docs/mega-sprint-2/memory.md`;
+build checklists are in `tasks/todo.md` under "Portfolio track rework".
+
+Built now, or next in line:
+- [x] **Portfolio Phase 0** (PR 36, deployed): per-project threads, a clean
+  opener that confirms the pick, "N of M sections", credits on portfolio
+  calls, app header, sidebar opens the workspace.
+- [ ] **Billing: first Discovery Sprint free, then Ada's messages charge.**
+  Sprint coaching turns (`discovery-turn`) charge nothing today. Tier 1
+  (credits ledger). Proposed thread: "Charge credits after the free sprint".
+- [ ] **Phase 1: "Turn this into a portfolio item"** button at the end of a
+  completed sprint, optional, well designed. Proposed thread: "Add sprint to
+  portfolio handoff".
+- [ ] **Phase 2: build package.** PRD, spec sheet or both (Ada explains the
+  difference), prototype spec, product brief, prompt library, directory
+  structure, CLAUDE.md starter, Mermaid diagrams, repo-starter .zip.
+  Blocked on Mo's examples.
+
+Later:
+- [ ] Helper tips: dismissible nudges from Ada, not tooltips.
+- [ ] Side panel: Ada works in parallel beside the main chat (rapid
+  discovery questions for your network), saved to return to.
+- [ ] Persistent chat-history rail on every surface; optional focus mode.
+- [ ] Idea management: archive, shortlist or finalist (the gap-filler
+  thread's "saved-ideas tray"), generate more with a steering box, step back
+  to the list after choosing (drop the 409 `already_chosen` lock); optional
+  intake questions.
+- [ ] Gap-filler idea and "Dig into this" interview per idea, target role
+  from pasted job descriptions. Proposed by the gap-filler thread; nothing
+  is built until a Wizard of Oz mockup test passes. Dig-in credit rule rides
+  on the billing decision.
+- [ ] Rename "Ada's read on me" as the background Ada works from; make the
+  profile digest reliable.
+- [ ] Portfolio telemetry: thumbs, prompt tags, session summary, funnel events.
+- [ ] Fourth portfolio option, "Discover customers first" (deferred).
+- [ ] UX pass: progressive disclosure, graceful degradation, undo.
+- [ ] **Personality pass**, starting with a warm Builder Journal arrival: a
+  hand-wave animation on Ada's first message and warmer copy. Proposed
+  thread: "Give Ada a warmer personality".
+
+---
+
 ## Open product decisions, not code tasks
 
 - [x] **DECIDE: RAG similarity threshold.** Decided 2026-07-10: shipped
@@ -225,7 +269,9 @@ the authoring session); create it when reordering the backlog.
   "we never keep anything from your documents" and "we don't keep the
   files but we do remember key facts" are both honest claims,
   separately. Can't say both.
-- [ ] Freemium and pricing structure. Early ideas on the table: a
+- [ ] Freemium and pricing structure. Partly decided 2026-12-03 (D-017):
+  the first Discovery Sprint is free, then Ada's messages cost credits.
+  Paid plans are still open. Early ideas on the table: a
   capped free tier with a preview-then-paywall pattern for
   search-heavy features specifically (the most expensive call type per
   the Run 5 cost data), and near-break-even entry pricing with a small
