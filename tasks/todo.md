@@ -156,6 +156,12 @@ this**, made once, right before the PM concludes. Ada still doesn't decide.
       "The case against" section
 - [x] Tests: readiness with the new blocker, output validator
 
+Migration `20261203073211_case_against_points` applied to production
+2026-12-03 (new table only; ledger version matches the file). Functions
+(`discovery-turn`, `case-against` new, `report`) deploy at merge, together
+with the frontend: the new controller can raise a proposal card the old
+frontend doesn't know.
+
 ### Decisions (Mo, 2026-12-03)
 
 1. Problem checks are their own Haiku call (`problem_checks` route), run only
