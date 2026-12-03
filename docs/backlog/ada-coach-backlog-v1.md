@@ -233,8 +233,14 @@ Later:
 - [ ] Side panel: Ada works in parallel beside the main chat (rapid
   discovery questions for your network), saved to return to.
 - [ ] Persistent chat-history rail on every surface; optional focus mode.
-- [ ] Idea management: archive, shortlist or finalist, generate more with a
-  steering box; optional intake questions.
+- [ ] Idea management: archive, shortlist or finalist (the gap-filler
+  thread's "saved-ideas tray"), generate more with a steering box, step back
+  to the list after choosing (drop the 409 `already_chosen` lock); optional
+  intake questions.
+- [ ] Gap-filler idea and "Dig into this" interview per idea, target role
+  from pasted job descriptions. Proposed by the gap-filler thread; nothing
+  is built until a Wizard of Oz mockup test passes. Dig-in credit rule rides
+  on the billing decision.
 - [ ] Rename "Ada's read on me" as the background Ada works from; make the
   profile digest reliable.
 - [ ] Portfolio telemetry: thumbs, prompt tags, session summary, funnel events.

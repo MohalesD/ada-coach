@@ -75,7 +75,17 @@ frontend reads, so they deploy together with the merge.
   questions to ask someone in your network?") that builds on the side and is
   saved to come back to
 - Fourth portfolio option: "Discover customers first" (interview guide)
-- Idea management: archive, regenerate more, shortlist/finalist folders
+- Idea management: archive, regenerate more, shortlist/finalist folders.
+  Merged in from the gap-filler thread (2026-12-03): drop the 409
+  `already_chosen` lock in `portfolio-ideas` so a user can step back to the
+  list after choosing; the "saved-ideas tray" is the same thing as the
+  shortlist. Proposed there, gated on a Wizard of Oz mockup test: a
+  gap-filler idea (closes the gap a hiring manager would see against the
+  target role, with a `gap_evidence` line, ideas capped at 4), target role
+  from one or two pasted job descriptions, a "Dig into this" short interview
+  per idea (confirms fit or offers two or three better matches; its credit
+  rule is decided with the Billing item), and later an optional redacted
+  LinkedIn input. Write-up: https://claude.ai/artifact/AQmUu4tcxdMcyFdjEKEzAc
 - Rename "Ada's read on me" to frame it as what Ada works from (data
   ingestion), show the digest fields, and fail loudly when the digest does
   not come together instead of storing the raw resume dump
