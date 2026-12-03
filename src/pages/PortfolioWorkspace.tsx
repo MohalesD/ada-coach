@@ -138,6 +138,10 @@ export default function PortfolioWorkspace() {
       }
     } catch (err) {
       if (err instanceof DiscoveryApiError && err.code === 'credits_exhausted') {
+        // Nothing was saved server-side: take the message back out of the
+        // thread and put the text back in the box so it isn't lost.
+        setMessages((prev) => prev.filter((m) => m.id !== optimistic.id));
+        setChatInput(text);
         applyCreditsFromResponse(0);
         toast.error("You've used today's credits. They reset at midnight UTC, and your draft is saved.");
         return;

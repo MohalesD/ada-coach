@@ -17,24 +17,30 @@ forced (soft helper tips, skippable steps, everything saved to return to).
 
 ### Phase 0: fix what's broken today (this PR)
 
-- [ ] One conversation per **project** (`portfolio_projects.conversation_id`),
+- [x] One conversation per **project** (`portfolio_projects.conversation_id`),
       so switching ideas no longer carries the old idea's thread and history
-- [ ] Choosing an idea opens on a clean, deterministic opener that confirms
+- [x] Choosing an idea opens on a clean, deterministic opener that confirms
       the pick (idea + artifact type), lists the sections, and asks the first
       question. No stale "pick one" message, no model call, no credit
-- [ ] Fixed outline per artifact type stored on the project, so the draft
+- [x] Fixed outline per artifact type stored on the project, so the draft
       panel shows "2 of 6 sections" and what comes next
-- [ ] Credits: idea generation, each coaching turn, and the effort plan cost
+- [x] Credits: idea generation, each coaching turn, and the effort plan cost
       one credit each (402 when out). Resume read and the `/start` router stay
       free. Balance visible on portfolio pages
-- [ ] Navigation: workspace and `/portfolio` get the app header (home,
+- [x] Navigation: workspace and `/portfolio` get the app header (home,
       credits, settings, sign out); workspace widened
-- [ ] Sidebar: a project's thread opens the workspace, not generic chat;
+- [x] Sidebar: a project's thread opens the workspace, not generic chat;
       empty profile shells are hidden
-- [ ] One name ("Portfolio track"), header tooltip fixed, `/start` answers
+- [x] One name ("Portfolio track"), header tooltip fixed, `/start` answers
       carried into the grounding card, step indicator on `/portfolio`
-- [ ] Redeploy all `portfolio-*` functions (picks up the Anthropic
+- [ ] At merge: Redeploy all `portfolio-*` functions (picks up the Anthropic
       timeout/retry fix the 2026-09-15 audit said they lacked)
+
+Migration `20261203050856_portfolio_project_conversation` applied to
+production 2026-12-03 (additive nullable column; ledger version matches the
+file). The functions are **not** deployed yet: the new `portfolio-projects`
+and `portfolio-coach` write to per-project threads that only the new
+frontend reads, so they deploy together with the merge.
 
 ### Phase 1: optional bridge from a Discovery Sprint
 
