@@ -166,6 +166,22 @@ export const ROADMAP: RoadmapItem[] = [
 
   // ── Working on ─────────────────────────────────────────────────────────
   {
+    id: 'free-first-sprint',
+    title: 'Your first sprint on the house',
+    summary:
+      'Your first Discovery Sprint costs nothing. After that, each of Ada’s replies uses one message from your allowance, and you see the balance as you go.',
+    status: 'working',
+    theme: 'platform',
+  },
+  {
+    id: 'sprint-to-portfolio',
+    title: 'Turn a sprint into a portfolio piece',
+    summary:
+      'Finish a sprint and take it straight into the portfolio track. Optional: you can still start a portfolio piece without one.',
+    status: 'working',
+    theme: 'coaching',
+  },
+  {
     id: 'terms',
     title: 'Terms of use, and a fuller privacy page',
     summary: 'The plain-language privacy page gets a sibling, so the rules are written down in one place.',
@@ -270,6 +286,29 @@ export const ROADMAP: RoadmapItem[] = [
     theme: 'platform',
   },
 
+  {
+    id: 'build-package',
+    title: 'A build package for your portfolio piece',
+    summary:
+      'A PRD, a spec sheet or both, with Ada explaining the difference, plus diagrams, a prompt library and a repo starter you can hand to a coding agent.',
+    status: 'soon',
+    theme: 'coaching',
+  },
+  {
+    id: 'side-panel',
+    title: 'Helper tips and a side panel',
+    summary:
+      'Gentle tips you can skip, and a panel where Ada drafts quick questions for your network while the main chat keeps going.',
+    status: 'soon',
+    theme: 'coaching',
+  },
+  {
+    id: 'personality',
+    title: 'A warmer Ada',
+    summary: 'More personality across the product, starting with a proper hello when you arrive from Builder Journal.',
+    status: 'soon',
+    theme: 'coaching',
+  },
   {
     id: 'twin',
     title: 'A discovery twin',
