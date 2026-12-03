@@ -1,4 +1,4 @@
-// Portfolio Coaching dashboard (Run 4): the aspiring PM's home surface.
+// Portfolio track dashboard (Run 4): the aspiring PM's home surface.
 // One column, one story — ground Ada in who you are, get project ideas
 // matched to you, pick the one you'd defend in an interview. Each stage
 // lives in its own card with local loading/error/feedback (Locality Law
@@ -6,8 +6,8 @@
 // progress (the Discovery dashboard's re-entry pattern).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, FileUp, Play, Sparkles } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { FileUp, Play, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -24,6 +24,10 @@ import {
   uploadResumeFile,
 } from '@/lib/portfolio-api';
 import { InlineError, WorkingNote } from '@/components/portfolio/notes';
+import PortfolioSteps, { portfolioStepIndex } from '@/components/portfolio/PortfolioSteps';
+import AppNav from '@/components/AppNav';
+import { DiscoveryApiError } from '@/lib/discovery-api';
+import { useCredits } from '@/hooks/use-credits';
 import CharCounter, { isOverLimit } from '@/components/CharCounter';
 import { ARTIFACT_TYPE_LABELS } from '@/types/portfolio';
 import type { ArtifactType, PortfolioProfile, PortfolioProject } from '@/types/portfolio';
@@ -50,7 +54,12 @@ const ARTIFACT_CHOICES: { type: ArtifactType; detail: string }[] = [
 
 export default function Portfolio() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
+  const { credits, applyCreditsFromResponse, isOutOfCredits } = useCredits();
+  // What the PM already said on /start, carried in so they don't retype it.
+  const startDetail =
+    (location.state as { startDetail?: string | null } | null)?.startDetail ?? null;
 
   const [profile, setProfile] = useState<PortfolioProfile | null>(null);
   const [projects, setProjects] = useState<PortfolioProject[]>([]);
@@ -94,7 +103,7 @@ export default function Portfolio() {
       setProfile(p);
       if (p) {
         setProjects(await listProjects(p.id));
-        setBackground(p.background ?? '');
+        setBackground(p.background ?? startDetail ?? '');
         setTargetCompanies(p.target_companies ?? '');
         setTargetArchetype(p.target_archetype ?? '');
       }
@@ -103,7 +112,7 @@ export default function Portfolio() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [startDetail]);
 
   useEffect(() => {
     void load();
@@ -111,12 +120,19 @@ export default function Portfolio() {
 
   const grounded = !!profile && (!!profile.resume_text || !!profile.background);
   const chosen = useMemo(() => projects.find((p) => p.chosen) ?? null, [projects]);
+  const stepIndex = portfolioStepIndex({
+    grounded,
+    hasIdeas: projects.length > 0,
+    chosen: !!chosen,
+    complete: chosen?.status === 'complete',
+  });
 
   const handleStart = async () => {
     setStartBusy(true);
     try {
       const p = await createPortfolioSession();
       setProfile(p);
+      if (startDetail && !background) setBackground(startDetail);
       setIntakeOpen(true);
     } catch {
       toast.error("Couldn't start your portfolio session. Try again.");
@@ -161,20 +177,26 @@ export default function Portfolio() {
   };
 
   const handleIdeas = async () => {
-    if (!profile) return;
+    if (!profile || isOutOfCredits) return;
     setIdeasBusy(true);
     setIdeasError(null);
     setAdaQuestions([]);
     try {
       const result = await generateIdeas(profile.id);
+      applyCreditsFromResponse(result.credits_remaining);
       if (result.kind === 'questions') {
         setAdaQuestions(result.questions);
       } else {
         setProjects(result.projects);
       }
     } catch (err) {
+      if (err instanceof DiscoveryApiError && err.code === 'credits_exhausted') {
+        applyCreditsFromResponse(0);
+      }
       setIdeasError(
-        err instanceof Error && err.message === 'malformed_model_output'
+        err instanceof DiscoveryApiError && err.code === 'credits_exhausted'
+          ? "You've used today's credits. They reset at midnight UTC, and your profile is saved."
+          : err instanceof DiscoveryApiError && err.code === 'malformed_model_output'
           ? "Ada's ideas came back scrambled. Nothing was saved, so try again."
           : "Idea generation didn't finish. Nothing was lost, so try again."
       );
@@ -197,22 +219,17 @@ export default function Portfolio() {
   return (
     <div className="min-h-dvh bg-background text-foreground">
       <header className="border-b border-border">
-        <div className="mx-auto flex max-w-3xl items-center gap-3 px-6 py-4">
-          <Link
-            to="/"
-            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-          >
-            <ArrowLeft size={15} aria-hidden />
-            Chat
-          </Link>
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-6 py-4">
           <h1 className="font-display text-xl font-semibold tracking-tight">
             <span className="gradient-text">Ada</span>{' '}
-            <span className="text-sm font-medium text-muted-foreground">· Portfolio Coaching</span>
+            <span className="text-sm font-medium text-muted-foreground">· Portfolio track</span>
           </h1>
+          <AppNav credits={credits} />
         </div>
       </header>
 
       <main className="mx-auto max-w-3xl space-y-6 px-6 py-8">
+        {!loading && !loadError && <PortfolioSteps current={stepIndex} />}
         {loading && (
           <p className="py-16 text-center text-sm text-muted-foreground">Opening your portfolio…</p>
         )}

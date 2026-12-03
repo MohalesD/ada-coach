@@ -101,20 +101,23 @@ export async function uploadResumeFile(userId: string, file: File): Promise<stri
 
 // ── Ideas & projects ───────────────────────────────────────────────────────
 
+// credits_remaining: the balance after this call (null = unlimited,
+// undefined = the response didn't say).
 export type IdeasResult =
-  | { kind: 'ideas'; projects: PortfolioProject[] }
-  | { kind: 'questions'; questions: string[] };
+  | { kind: 'ideas'; projects: PortfolioProject[]; credits_remaining?: number | null }
+  | { kind: 'questions'; questions: string[]; credits_remaining?: number | null };
 
 export async function generateIdeas(profileId: string): Promise<IdeasResult> {
   const data = await invoke<{
     projects?: PortfolioProject[];
     needs_more?: boolean;
     questions?: string[];
+    credits_remaining?: number | null;
   }>(`portfolio-ideas?id=${profileId}`, { method: 'POST', body: {} });
   if (data.needs_more && data.questions) {
-    return { kind: 'questions', questions: data.questions };
+    return { kind: 'questions', questions: data.questions, credits_remaining: data.credits_remaining };
   }
-  return { kind: 'ideas', projects: data.projects ?? [] };
+  return { kind: 'ideas', projects: data.projects ?? [], credits_remaining: data.credits_remaining };
 }
 
 export async function listProjects(profileId?: string): Promise<PortfolioProject[]> {
@@ -158,6 +161,7 @@ export async function coachTurn(
   project: PortfolioProject;
   sections_updated: boolean;
   draft_ready: boolean;
+  credits_remaining?: number | null;
 }> {
   return invoke(`portfolio-coach?id=${projectId}`, {
     method: 'POST',
@@ -167,7 +171,7 @@ export async function coachTurn(
 
 export async function generatePlan(
   projectId: string
-): Promise<{ project: PortfolioProject; plan: EffortPlan }> {
+): Promise<{ project: PortfolioProject; plan: EffortPlan; credits_remaining?: number | null }> {
   return invoke(`portfolio-plan?id=${projectId}`, { method: 'POST', body: {} });
 }
 

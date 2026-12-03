@@ -7,78 +7,77 @@ platform expansion are Run 2+).
 
 ---
 
-## 📝 2026-12-03: Plan: portfolio track becomes a build package (awaiting Mo's go + examples)
+## 🚧 2026-12-03: Portfolio track rework (Phase 0 in progress)
 
-Positioning (Mo, 2026-12-03): Builder Journal is speed + breadth (idea →
-prompt + light spec → any vibe-coding app). Ada is deliberate + depth, for
-real PMs building a portfolio. So the package is **earned and derived**: it
-is compiled from discovery work, not generated from a one-line idea. That is
-the moat and the filter for "just build it for me" users.
+Positioning (Mo, 2026-12-03): Builder Journal is speed + breadth; Ada is
+deliberate + depth. But the portfolio track is **not** a discovery path: it is
+"I'm in a cohort / need a portfolio piece, help me pick an idea, then I build."
+A Discovery Sprint is **optional**, never required. Depth is offered, not
+forced (soft helper tips, skippable steps, everything saved to return to).
 
-Audit of today's flow (2026-12-03, read-only): resume → 3-5 ideas → pick one
-plus one artifact type (PRD / brief / prototype spec) → free-form coached
-sections → effort plan → PDF/share. Nothing reads the Discovery Sprint. No
-prompt library, directory structure, or CLAUDE.md generator exists.
+### Phase 0: fix what's broken today (this PR)
 
-### Phase 0: fix what's confusing today (no new features)
+- [ ] One conversation per **project** (`portfolio_projects.conversation_id`),
+      so switching ideas no longer carries the old idea's thread and history
+- [ ] Choosing an idea opens on a clean, deterministic opener that confirms
+      the pick (idea + artifact type), lists the sections, and asks the first
+      question. No stale "pick one" message, no model call, no credit
+- [ ] Fixed outline per artifact type stored on the project, so the draft
+      panel shows "2 of 6 sections" and what comes next
+- [ ] Credits: idea generation, each coaching turn, and the effort plan cost
+      one credit each (402 when out). Resume read and the `/start` router stay
+      free. Balance visible on portfolio pages
+- [ ] Navigation: workspace and `/portfolio` get the app header (home,
+      credits, settings, sign out); workspace widened
+- [ ] Sidebar: a project's thread opens the workspace, not generic chat;
+      empty profile shells are hidden
+- [ ] One name ("Portfolio track"), header tooltip fixed, `/start` answers
+      carried into the grounding card, step indicator on `/portfolio`
+- [ ] Redeploy all `portfolio-*` functions (picks up the Anthropic
+      timeout/retry fix the 2026-09-15 audit said they lacked)
 
-- [ ] One conversation per **project**, not per profile: switching ideas
-      currently carries the old idea's thread and model history into the new
-      one (`portfolio_profiles.conversation_id`, `portfolio-coach` history)
-- [ ] Stop inserting the "pick one" idea list into the thread the workspace
-      later opens on (`portfolio-ideas`), so the workspace starts clean
-- [ ] Keep portfolio threads out of the chat sidebar (they open through the
-      generic `chat` function today)
-- [ ] One name everywhere ("Portfolio track"), fix the header tooltip that
-      describes a different feature, carry `/start` answers into `/portfolio`
-- [ ] Step indicator on `/portfolio` instead of cards appearing and vanishing
-- [ ] Verify the deployed `portfolio-*` functions include the Anthropic
-      timeout/retry fix (2026-09-15 audit said they predated it)
+### Phase 1: optional bridge from a Discovery Sprint
 
-### Phase 1: link a portfolio project to a Discovery Sprint
-
-- [ ] `portfolio_projects.session_id` nullable FK → sessions, SET NULL
-      (migration, DEU-96 workflow)
-- [ ] After choosing an idea, the next step is "Run a Discovery Sprint on
-      this idea": creates the product + sprint, links it back
-- [ ] `_shared/sprint-digest.ts` (one job): compile a completed sprint into
-      the inputs the package needs, reusing what `report` already assembles
-      (problem checks, assumptions + status, evidence, blind spots, case
-      against, success metric, interview guide)
+- [ ] End of a completed sprint: a well-designed "Turn this into a portfolio
+      item" call to action that opens the portfolio track pre-seeded
+- [ ] `portfolio_projects.session_id` nullable FK → sessions, SET NULL; when
+      set, the package draws on the sprint (problem checks, assumptions,
+      evidence, case against). When not set, everything still works
 
 ### Phase 2: the build package (templates wait for Mo's examples)
 
-Deliverables, each a fixed-section markdown doc (no model-picked sections):
-1. Core idea (one page: problem, who, why now, evidence bar)
-2. Spec (Problem / Done when / Out of scope, per the video's spec card)
-3. PRD (scope and risks fed from validated vs killed assumptions and the
-   case against)
-4. Prompt library (first build prompts, in order)
-5. Repo directory structure
-6. CLAUDE.md starter (with rules for keeping files current)
+- [ ] Ada explains PRD-based vs spec-based development for vibe coding and
+      agentic engineering; the PM picks PRD, spec sheet, or both
+- [ ] Deliverables: core idea, spec and/or PRD, prompt library, repo
+      directory structure, CLAUDE.md starter. Ask the stack first
+- [ ] One generator per deliverable; `portfolio_deliverables` table; export
+      as a .zip laid out as a repo starter
+- [ ] Mermaid diagrams for prototype planning
+- [ ] Examples needed from Mo: PRD, prompt library, directory structure,
+      CLAUDE.md
 
-- [ ] Ask the stack first (4 and 5 and 6 are useless if generic)
-- [ ] One generator per deliverable (single responsibility), table
-      `portfolio_deliverables` (project_id cascade, kind, content_md,
-      version), regenerable individually
-- [ ] Export as a .zip of markdown files laid out as a repo starter, plus
-      the existing PDF/share for the human-readable parts
-- [ ] The current artifact-type picker goes away; the package replaces it
+### Backlog (from Mo's build-log notes, Sep 11-12, and 2026-12-03)
 
-### Open decisions for Mo
-
-1. Is a completed sprint **required** before the package unlocks
-   (recommended: it is the depth filter), or optional with a thinner
-   package?
-2. Phase 0 first as its own PR (recommended), or fold it into Phase 1?
-3. Examples needed before Phase 2 templates: your PRD, prompt library,
-   directory structure, CLAUDE.md.
+- Helper tips: unsolicited, dismissible nudges ("ask one to three people in
+  your network if they feel the pain"). Not tooltips
+- Side panel: a parallel helper beside the main chat ("want 3-5 quick
+  questions to ask someone in your network?") that builds on the side and is
+  saved to come back to
+- Fourth portfolio option: "Discover customers first" (interview guide)
+- Idea management: archive, regenerate more, shortlist/finalist folders
+- Persistent chat-history rail across all surfaces; optional focus mode
+- Onboarding credit incentives (first build or full sprint free), communicated
+- Bridge arrival: hand-wave animation on Ada's first message + warmer copy
+  ("I'm glad you found me", "Let's work together")
+- Personality/soul pass across Ada (a recurring complaint)
+- `discovery-turn` coaching turns do not spend credits either (only kickoff
+  does). Same cost risk as portfolio; decide separately
 
 ### Noticed, not touching
 
 - CLAUDE.md says the `documents` storage bucket is owner-only; migration
   `20260705003548_storage_session_uploads` opened it to every user's own
-  folder. The doc is stale and misled the audit.
+  folder. The doc is stale.
 
 ---
 

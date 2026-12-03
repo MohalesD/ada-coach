@@ -21,6 +21,7 @@ import {
 import { callClaude, extractFirstJson } from "../_shared/anthropic.ts";
 import { getModelFor } from "../_shared/models.ts";
 import { recordModelUsage } from "../_shared/usage.ts";
+import { currentCredits, isExhausted, spendCredit } from "../_shared/credits.ts";
 
 const PLAN_SYSTEM = `You are Ada, an AI product coach. An aspiring PM has drafted a portfolio artifact. Recommend how to actually produce and polish the deliverable, and estimate the effort honestly — they are fitting this around a job, and an estimate that flatters them into starting something they'll abandon half-finished is a failure.
 
@@ -137,6 +138,15 @@ Deno.serve(async (req) => {
 
     const service = getServiceClient();
 
+    const credits = await currentCredits(service, user.id);
+    if (isExhausted(credits)) {
+      return jsonResponse(
+        { error: "credits_exhausted", credits_remaining: 0 },
+        402,
+        req,
+      );
+    }
+
     const draftOutline = sections
       .map((s) => `## ${s.title}\n${s.content_md}`)
       .join("\n\n");
@@ -180,6 +190,8 @@ Deno.serve(async (req) => {
       );
     }
 
+    const creditsRemaining = await spendCredit(service, user.id, credits);
+
     const { data: updated, error: updErr } = await service
       .from("portfolio_projects")
       .update({ effort_estimate: plan, status: "complete" })
@@ -191,25 +203,34 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "Could not save the plan." }, 500, req);
     }
 
-    // Drop the plan into the conversation so the thread stays the spine.
-    const { data: profile } = await service
-      .from("portfolio_profiles")
-      .select("conversation_id")
-      .eq("id", project.portfolio_profile_id)
-      .maybeSingle();
-    if (profile) {
+    // Drop the plan into the project's thread (or, for projects chosen
+    // before Phase 0, the profile's shared one) so the thread stays the spine.
+    let threadId: string | null = project.conversation_id ?? null;
+    if (!threadId) {
+      const { data: profile } = await service
+        .from("portfolio_profiles")
+        .select("conversation_id")
+        .eq("id", project.portfolio_profile_id)
+        .maybeSingle();
+      threadId = profile?.conversation_id ?? null;
+    }
+    if (threadId) {
       const toolList = plan.tools
         .map((t) => `- **${t.name}** — ${t.purpose}${t.cost_note ? ` (${t.cost_note})` : ""}`)
         .join("\n");
       const { error: msgErr } = await service.from("messages").insert({
-        conversation_id: profile.conversation_id,
+        conversation_id: threadId,
         role: "assistant",
         content: `Your effort plan is ready.\n\n**Tools:**\n${toolList}\n\n**Effort:** about ${plan.total_hours} hours · ${plan.cadence} · ${plan.timeline}\n\n_${plan.honesty_note}_`,
       });
       if (msgErr) console.error("plan message insert failed:", msgErr);
     }
 
-    return jsonResponse({ project: updated, plan, model }, 201, req);
+    return jsonResponse(
+      { project: updated, plan, model, credits_remaining: creditsRemaining },
+      201,
+      req,
+    );
   } catch (err) {
     console.error("portfolio-plan unhandled error:", err);
     return jsonResponse({ error: "Something went wrong." }, 500, req);

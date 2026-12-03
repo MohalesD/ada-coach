@@ -9,18 +9,13 @@ import { Textarea } from '@/components/ui/textarea';
 import DictationButton from '@/components/DictationButton';
 import { appendDictated } from '@/lib/dictation';
 import { useAutosizeTextarea } from '@/hooks/use-autosize-textarea';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { supabase } from '@/lib/supabase';
 import { isEdgeAuthError, recoverSession } from '@/lib/session-recovery';
-import { isAdmin, useAuth, type UserProfile } from '@/lib/auth-context';
-import type { User } from '@supabase/supabase-js';
+import { useAuth } from '@/lib/auth-context';
+import CreditsBadge from '@/components/CreditsBadge';
+import UserMenu from '@/components/UserMenu';
+import { useCredits } from '@/hooks/use-credits';
 import ConversationSidebar from '@/components/ConversationSidebar';
 import { type FeedbackValue } from '@/hooks/use-feedback';
 import FeedbackButtons from '@/components/FeedbackButtons';
@@ -48,17 +43,6 @@ type ChatResponse = {
   credits_remaining?: number | null;
   error?: string;
 };
-
-// Credits state machine:
-// - loading  : initial fetch in flight
-// - error    : initial fetch failed; badge shows "—"
-// - unlimited: owner role or daily_message_limit = 0; badge hidden
-// - count    : tracked, value is the remaining credit count
-type CreditsState =
-  | { kind: 'loading' }
-  | { kind: 'error' }
-  | { kind: 'unlimited' }
-  | { kind: 'count'; value: number };
 
 const ERROR_MESSAGE = 'Ada is taking a moment. Please try again.';
 const SUMMARY_SENTINEL = '__SUMMARY__';
@@ -164,50 +148,9 @@ export default function Index() {
   const [error, setError] = useState<string | null>(null);
   const [sidebarRefreshKey, setSidebarRefreshKey] = useState(0);
   const [conversationMeta, setConversationMeta] = useState<ConversationMeta | null>(null);
-  const [credits, setCredits] = useState<CreditsState>({ kind: 'loading' });
+  const { credits, setCredits, applyCreditsFromResponse, isOutOfCredits } = useCredits();
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  // Initial credits fetch. Calls fn_reset_credits_if_due (RPC) so a new
-  // UTC day's reset fires the moment the app loads, not just when the
-  // user sends their next message. The function returns null for
-  // unlimited (owner role, or daily_message_limit = 0/unset) and an
-  // integer otherwise.
-  useEffect(() => {
-    if (!user) return;
-    if (profile?.role === 'owner') {
-      setCredits({ kind: 'unlimited' });
-      return;
-    }
-    let cancelled = false;
-    (async () => {
-      const { data, error: credErr } = await supabase.rpc('fn_reset_credits_if_due');
-      if (cancelled) return;
-      if (credErr) {
-        setCredits({ kind: 'error' });
-        return;
-      }
-      if (data === null) {
-        setCredits({ kind: 'unlimited' });
-        return;
-      }
-      setCredits({ kind: 'count', value: data as number });
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [user, profile?.role]);
-
-  // Apply a credits_remaining value pulled from a chat response.
-  const applyCreditsFromResponse = (value: number | null | undefined) => {
-    if (value === undefined) return;
-    if (value === null) {
-      setCredits({ kind: 'unlimited' });
-    } else {
-      setCredits({ kind: 'count', value });
-    }
-  };
-
-  const isOutOfCredits = credits.kind === 'count' && credits.value <= 0;
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -463,8 +406,8 @@ export default function Index() {
                   </button>
                 </TooltipTrigger>
                 <TooltipContent side="bottom" className="max-w-[230px]">
-                  Several ideas competing for your time? Portfolio coaching helps you decide which
-                  one deserves discovery first.
+                  Portfolio track: build a portfolio piece. Ada suggests ideas from your background,
+                  then coaches you through a PRD, brief, or prototype spec.
                 </TooltipContent>
               </Tooltip>
               <CreditsBadge state={credits} />
@@ -584,106 +527,6 @@ export default function Index() {
   );
 }
 
-// ─── Credits badge ────────────────────────────────────────────────────────────
-
-function CreditsBadge({ state }: { state: CreditsState }) {
-  // Hide entirely for owner / unlimited / loading. Loading is invisible (not
-  // a flash of text) so the layout doesn't jump when credits resolve.
-  if (state.kind === 'unlimited' || state.kind === 'loading') return null;
-
-  const isError = state.kind === 'error';
-  const value = isError ? null : state.value;
-
-  // Tone — cerulean by default, gold when low, muted when zero.
-  const tone = isError
-    ? 'border-[#B8853A]/30 bg-background text-muted-foreground'
-    : value === 0
-      ? 'border-muted-foreground/30 bg-muted/40 text-muted-foreground line-through'
-      : value !== null && value <= 3
-        ? 'border-[#B8853A]/60 bg-[#B8853A]/10 text-[#B8853A]'
-        : 'border-[#B8853A]/60 bg-[#B8853A]/10 text-[#8B6324]';
-
-  const label = isError ? '— credits' : `${value} credits`;
-
-  return (
-    <span
-      className={cn(
-        'inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider',
-        tone
-      )}
-      aria-label={`${value ?? '—'} credits remaining`}
-    >
-      {label}
-    </span>
-  );
-}
-
-// ─── User menu ────────────────────────────────────────────────────────────────
-
-function UserMenu({
-  user,
-  profile,
-  onNavigate,
-  onSignOut,
-}: {
-  user: User | null;
-  profile: UserProfile | null;
-  onNavigate: (path: string) => void;
-  onSignOut: () => void;
-}) {
-  const displayName = profile?.display_name || user?.email || 'You';
-  const email = user?.email ?? '';
-  const initials = getInitials(profile?.display_name, user?.email);
-  const showAdmin = isAdmin(profile);
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label="Open user menu"
-          className={cn(
-            'flex h-9 w-9 items-center justify-center rounded-full',
-            'border border-[#B8853A]/50 bg-background text-sm font-semibold uppercase text-[#8B6324]',
-            'transition-colors hover:border-[#8B6324] hover:bg-[#B8853A]/15',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8853A]/60'
-          )}
-        >
-          {initials}
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
-        <div className="px-2 py-1.5">
-          <p className="truncate text-sm font-semibold text-foreground">{displayName}</p>
-          {email && (
-            <p className="truncate text-xs text-muted-foreground" title={email}>
-              {email}
-            </p>
-          )}
-        </div>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => onNavigate('/settings')}>Settings</DropdownMenuItem>
-        {showAdmin && (
-          <DropdownMenuItem onSelect={() => onNavigate('/admin')}>Admin</DropdownMenuItem>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onSignOut} className="text-destructive focus:text-destructive">
-          Log out
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-function getInitials(name?: string | null, email?: string | null): string {
-  const source = (name ?? '').trim() || email || '';
-  if (!source) return '?';
-  const parts = source.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return (parts[0][0] + parts[1][0]).toUpperCase();
-  }
-  return source[0].toUpperCase();
-}
 
 // ─── Scenario selection screen ────────────────────────────────────────────────
 

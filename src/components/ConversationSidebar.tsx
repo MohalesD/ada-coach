@@ -8,6 +8,7 @@ import {
   type MouseEvent,
 } from 'react';
 import { Check, X } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
   DndContext,
@@ -91,7 +92,12 @@ export default function ConversationSidebar({
   onArchived,
   refreshKey,
 }: Props) {
+  const navigate = useNavigate();
   const [items, setItems] = useState<ConversationListItem[]>([]);
+  // Portfolio threads belong to the portfolio workspace, not generic chat:
+  // conversation id → project id. Profile shells (the pre-Phase-0 shared
+  // portfolio thread holder) are hidden outright.
+  const [portfolioThreads, setPortfolioThreads] = useState<Map<string, string>>(new Map());
   const [folders, setFolders] = useState<FolderListItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -118,7 +124,7 @@ export default function ConversationSidebar({
 
   const refresh = useCallback(async () => {
     setError(null);
-    const [convResult, folderResult] = await Promise.all([
+    const [convResult, folderResult, projectResult, profileResult] = await Promise.all([
       supabase
         .from('conversations')
         .select('id, title, updated_at, is_pinned, folder_id')
@@ -126,6 +132,11 @@ export default function ConversationSidebar({
         .order('is_pinned', { ascending: false })
         .order('updated_at', { ascending: false }),
       supabase.from('folders').select('id, name').order('created_at', { ascending: true }),
+      supabase
+        .from('portfolio_projects')
+        .select('id, conversation_id')
+        .not('conversation_id', 'is', null),
+      supabase.from('portfolio_profiles').select('conversation_id'),
     ]);
 
     if (convResult.error) {
@@ -138,7 +149,21 @@ export default function ConversationSidebar({
       console.error('sidebar folders error:', folderResult.error);
     }
 
-    setItems((convResult.data ?? []) as ConversationListItem[]);
+    // Best-effort: if either portfolio read fails, the sidebar still works
+    // and portfolio threads simply open in chat as before.
+    const threads = new Map<string, string>(
+      ((projectResult.data ?? []) as { id: string; conversation_id: string }[]).map((r) => [
+        r.conversation_id,
+        r.id,
+      ])
+    );
+    const profileShells = new Set(
+      ((profileResult.data ?? []) as { conversation_id: string }[]).map((r) => r.conversation_id)
+    );
+    setPortfolioThreads(threads);
+    setItems(
+      ((convResult.data ?? []) as ConversationListItem[]).filter((c) => !profileShells.has(c.id))
+    );
     setFolders((folderResult.data ?? []) as FolderListItem[]);
     setIsLoading(false);
   }, []);
@@ -503,7 +528,11 @@ export default function ConversationSidebar({
     isEditing: editingId === item.id,
     editingValue,
     setEditingValue,
-    onRowClick: () => onSelect(item.id),
+    onRowClick: () => {
+      const projectId = portfolioThreads.get(item.id);
+      if (projectId) navigate(`/portfolio/project/${projectId}`);
+      else onSelect(item.id);
+    },
     onStartRename: () => startRename(item),
     onCancelRename: cancelRename,
     onCommitRename: () => void commitRename(),

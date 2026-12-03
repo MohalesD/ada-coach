@@ -24,6 +24,7 @@ import {
 import { callClaude, extractFirstJson } from "../_shared/anthropic.ts";
 import { getModelFor } from "../_shared/models.ts";
 import { recordModelUsage } from "../_shared/usage.ts";
+import { currentCredits, isExhausted, spendCredit } from "../_shared/credits.ts";
 
 const MIN_IDEAS = 3;
 const MAX_IDEAS = 5;
@@ -164,6 +165,15 @@ Deno.serve(async (req) => {
       );
     }
 
+    const credits = await currentCredits(service, user.id);
+    if (isExhausted(credits)) {
+      return jsonResponse(
+        { error: "credits_exhausted", credits_remaining: 0 },
+        402,
+        req,
+      );
+    }
+
     const anthropicKey = Deno.env.get("ANTHROPIC_API_KEY");
     if (!anthropicKey) {
       console.error("Missing ANTHROPIC_API_KEY");
@@ -220,10 +230,13 @@ Deno.serve(async (req) => {
       );
     }
 
+    // A valid answer either way (ideas or questions) was a real model call.
+    const creditsRemaining = await spendCredit(service, user.id, credits);
+
     // Thin profile: Ada asks targeted questions instead of filler ideas.
     if (validated.kind === "questions") {
       return jsonResponse(
-        { needs_more: true, questions: validated.questions },
+        { needs_more: true, questions: validated.questions, credits_remaining: creditsRemaining },
         200,
         req,
       );
@@ -260,22 +273,15 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "Could not save ideas." }, 500, req);
     }
 
-    // The conversation stays the spine: record the idea list as an
-    // assistant turn so the thread, summary, and export all see it.
-    const ideaSummary = validated.ideas
-      .map(
-        (idea, i) =>
-          `**${i + 1}. ${idea.title}**\n${idea.description}\n_AI angle: ${idea.ai_angle}_`,
-      )
-      .join("\n\n");
-    const { error: msgErr } = await service.from("messages").insert({
-      conversation_id: profile.conversation_id,
-      role: "assistant",
-      content: `Here are ${validated.ideas.length} portfolio project ideas matched to your background:\n\n${ideaSummary}\n\nPick the one you'd defend most confidently in an interview.`,
-    });
-    if (msgErr) console.error("idea message insert failed:", msgErr);
+    // No thread message here: the ideas live on the dashboard, and each
+    // project's own thread opens with Ada's opener once it's chosen. (The old
+    // "pick one" message was what a workspace opened on after the pick.)
 
-    return jsonResponse({ projects: inserted, model }, 201, req);
+    return jsonResponse(
+      { projects: inserted, model, credits_remaining: creditsRemaining },
+      201,
+      req,
+    );
   } catch (err) {
     console.error("portfolio-ideas unhandled error:", err);
     return jsonResponse({ error: "Something went wrong." }, 500, req);
